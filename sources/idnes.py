@@ -20,7 +20,20 @@ RE_TAGS = re.compile(r"<[^>]+>")
 
 
 def _text(s):
-    return html.unescape(RE_TAGS.sub("", s or "")).replace("\xa0", " ").strip()
+    t = html.unescape(RE_TAGS.sub("", s or "")).replace("\xa0", " ")
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _town(loc):
+    """'Pojmannova, Polná, okres Jihlava' -> ('Polná', None); the town is the
+    last segment before 'okres …', not the street (first segment)."""
+    parts = [p.strip() for p in (loc or "").split(",")
+             if p.strip() and not p.strip().lower().startswith("okres")]
+    town = parts[-1] if parts else None
+    if town and " - " in town:                  # 'Brtnice - Dolní Smrčné'
+        c, part = town.split(" - ", 1)
+        return c.strip(), part.strip()
+    return town, None
 
 
 def _page(cat, url):
@@ -36,11 +49,11 @@ def _page(cat, url):
         price = _text(RE_PRICE.search(block).group(1)) if RE_PRICE.search(block) else None
         loc = _text(RE_LOCAL.search(block).group(1)) if RE_LOCAL.search(block) else ""
         img = RE_IMG.search(block).group(1) if RE_IMG.search(block) else None
-        city = loc.split(",")[0].strip() if loc else None
+        city, citypart = _town(loc)
         out.append(listing(
             source="idnes", ext_id=idm.group(1) if idm else detail,
             category=cat, name=title, usable_area=area_from_name(title),
-            price_czk=to_int_price(price), city=city,
+            price_czk=to_int_price(price), city=city, citypart=citypart,
             image=img, url=detail,
         ))
     has_next = 'paging__item next' in htmltext
@@ -51,7 +64,10 @@ def fetch():
     for cat, base in BASES.items():
         page = 1
         while page <= 20:               # ponytail: hard cap, okres has ~4-5 pages
-            rows, has_next = _page(cat, f"{base}?page={page}")
+            try:
+                rows, has_next = _page(cat, f"{base}?page={page}")
+            except Exception:           # idnes resets under load — keep what we got
+                break
             yield from rows
             if not rows or not has_next:
                 break
