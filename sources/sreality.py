@@ -1,10 +1,10 @@
 """sreality.cz — JSON API, okres Jihlava (locality_district_id=67).
 
 Has the richest per-listing data (energy/terrace/parking via detail endpoint).
-NOTE on images: sreality's sdn CDN gates hotlinking (raw 401, transforms 400)
-and the SPA won't render headless (bot-protected), so we cannot get a usable
-photo URL — image stays None and the UI shows a placeholder. Photos come from
-the open-CDN sources (bezrealitky / idnes / realingo) instead.
+IMAGES: sreality's sdn CDN rejects the raw image URL (401) and arbitrary resize
+params (400) — it only serves a whitelisted set of `fl` transform presets.
+Appending FL (gravity 3 + sharpen) yields a real, hotlinkable photo. Discovered
+by intercepting the URLs the homepage browser actually requests.
 """
 import re, time, urllib.error
 from ._util import get_json, area_from_name, listing
@@ -13,6 +13,13 @@ DISTRICT = 67
 API = "https://www.sreality.cz/api/v1/estates"
 CATS = {1: "byt", 2: "dum"}
 PACE = 0.35
+# whitelisted sdn transform preset that the CDN actually serves (others 400)
+FL = "?fl=res,800,600,3|shr,,20|webp,60"
+
+
+def _image(r):
+    imgs = r.get("advert_images") or []
+    return ("https:" + imgs[0] + FL) if imgs and imgs[0].startswith("//") else None
 
 
 def _cb_name(v):
@@ -65,6 +72,6 @@ def fetch():
                 price_czk=int(r.get("price_czk") or 0) or None,
                 city=loc.get("city"), citypart=loc.get("citypart"),
                 energy=energy, terrace=terrace, parking=parking, condition=condition,
-                image=None,
+                image=_image(r),
                 url=f"https://www.sreality.cz/detail/prodej/{kind}/x/x/{hid}",
             )

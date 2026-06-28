@@ -35,8 +35,8 @@ SORTS = {
 CSP = ("default-src 'self'; "
        "script-src 'self' https://cdn.jsdelivr.net; "
        "style-src 'self'; "
-       # open image CDNs of the sources (sreality's sdn is gated, so unused)
-       "img-src 'self' data: https://api.bezrealitky.cz https://*.1gr.cz https://www.realingo.cz; "
+       # image CDNs of the sources (sreality sdn needs the whitelisted fl preset)
+       "img-src 'self' data: https://*.sdn.cz https://api.bezrealitky.cz https://*.1gr.cz https://www.realingo.cz; "
        "connect-src 'self'; object-src 'none'; base-uri 'none'; "
        "frame-ancestors 'none'; form-action 'self'")
 

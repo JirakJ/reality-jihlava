@@ -14,15 +14,16 @@ orchestrates them and keys everything by `uid = "source:ext_id"`.
 
 | Source | How | Data | Images |
 | --- | --- | --- | --- |
-| **sreality** | JSON API, district 67 | full (energy/terrace/parking via detail) | ✗ CDN-gated → placeholder |
+| **sreality** | JSON API, district 67 | full (energy/terrace/parking via detail) | ✓ via whitelisted `fl` preset |
 | **bezrealitky** | GraphQL, `regionOsmIds R441185` | full | ✓ open CDN |
 | **idnes** | HTML scrape, `okres-jihlava` | price/area/locality only | ✓ open CDN |
 | **realingo** | `__NEXT_DATA__` JSON, ~15 km radius | price/area/locality only | ✓ open CDN |
 
 Notes:
-- **sreality images**: the sdn CDN blocks hotlinking (raw 401, transforms 400)
-  and the SPA is bot-protected against headless rendering, so sreality cards show
-  a clean placeholder. Photos come from the three open-CDN sources.
+- **sreality images**: the sdn CDN rejects raw URLs (401) and arbitrary resize
+  params (400) — it only serves a whitelisted set of `fl` transform presets.
+  `?fl=res,800,600,3|shr,,20|webp,60` (gravity 3 + sharpen) returns a real,
+  hotlinkable photo; found by intercepting what the homepage browser requests.
 - **energy/terrace/parking** only come from sreality + bezrealitky on the list
   level. idnes/realingo expose them on detail pages only — not fetched (keeps the
   crawl fast/cron-friendly), so those listings won't appear in the strict A/B +
