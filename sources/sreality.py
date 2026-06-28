@@ -6,7 +6,7 @@ params (400) — it only serves a whitelisted set of `fl` transform presets.
 Appending FL (gravity 3 + sharpen) yields a real, hotlinkable photo. Discovered
 by intercepting the URLs the homepage browser actually requests.
 """
-import re, time, urllib.error
+import re, time, unicodedata, urllib.error
 from ._util import get_json, area_from_name, listing
 
 DISTRICT = 67
@@ -20,6 +20,30 @@ FL = "?fl=res,800,600,3|shr,,20|webp,60"
 def _image(r):
     imgs = r.get("advert_images") or []
     return ("https:" + imgs[0] + FL) if imgs and imgs[0].startswith("//") else None
+
+
+def _ascii(s):
+    s = unicodedata.normalize("NFKD", s or "")
+    return "".join(c for c in s if not unicodedata.combining(c)).lower()
+
+
+def _slug(s):                                   # locality: a-z0-9 -> dashes
+    return re.sub(r"[^a-z0-9]+", "-", _ascii(s)).strip("-")
+
+
+def _subslug(s):                                # subtype: keep '+' (dispositions),
+    s = _ascii(s).split("/")[0].strip()         # take first token ('pamatka / jine' -> 'pamatka')
+    return re.sub(r"[^a-z0-9+]+", "-", s).strip("-")
+
+
+def _url(cat_cb, hid, r):
+    """Canonical sreality URL. A bare /x/x/ slug 404s on a cold load (after the
+    Seznam consent redirect); the real {subtype}/{locality} slug works."""
+    kind = "byt" if cat_cb == 1 else "dum"
+    sub = _subslug((r.get("category_sub_cb") or {}).get("name")) or ("rodinny" if cat_cb == 2 else "x")
+    loc = r.get("locality", {})
+    locslug = "-".join(p for p in (_slug(loc.get("city")), _slug(loc.get("citypart"))) if p) or "x"
+    return f"https://www.sreality.cz/detail/prodej/{kind}/{sub}/{locslug}/{hid}"
 
 
 def _cb_name(v):
@@ -65,7 +89,6 @@ def fetch():
                 time.sleep(PACE)
             except urllib.error.HTTPError:
                 pass
-            kind = "byt" if cat_cb == 1 else "dum"
             yield listing(
                 source="sreality", ext_id=str(hid), category=cat,
                 name=name, usable_area=area or area_from_name(name),
@@ -73,5 +96,5 @@ def fetch():
                 city=loc.get("city"), citypart=loc.get("citypart"),
                 energy=energy, terrace=terrace, parking=parking, condition=condition,
                 image=_image(r),
-                url=f"https://www.sreality.cz/detail/prodej/{kind}/x/x/{hid}",
+                url=_url(cat_cb, hid, r),
             )
