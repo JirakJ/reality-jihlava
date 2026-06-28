@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, Query, HTTPException
+from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -34,7 +35,8 @@ SORTS = {
 CSP = ("default-src 'self'; "
        "script-src 'self' https://cdn.jsdelivr.net; "
        "style-src 'self'; "
-       "img-src 'self' https://*.sdn.cz data:; "
+       # open image CDNs of the sources (sreality's sdn is gated, so unused)
+       "img-src 'self' data: https://api.bezrealitky.cz https://*.1gr.cz https://www.realingo.cz; "
        "connect-src 'self'; object-src 'none'; base-uri 'none'; "
        "frame-ancestors 'none'; form-action 'self'")
 
@@ -71,9 +73,10 @@ def listings(
     area_max: int = Query(10000, ge=0, le=10000),
     terrace: Optional[int] = Query(None, ge=0, le=1),
     parking: Optional[int] = Query(None, ge=0, le=1),
+    source: Optional[str] = Query(None, pattern="^[a-z]+(,[a-z]+)*$"),
     has_price: int = Query(0, ge=0, le=1),
     sort: str = Query("best"),
-    limit: int = Query(200, ge=1, le=500),
+    limit: int = Query(400, ge=1, le=1000),
 ):
     if sort not in SORTS:
         raise HTTPException(422, "bad sort")
@@ -81,6 +84,9 @@ def listings(
     args = [area_min, area_max]
     if category:
         where.append("category=?"); args.append(category)
+    if source:
+        s = source.split(",")
+        where.append(f"source IN ({','.join('?'*len(s))})"); args += s
     if energy:
         codes = energy.split(",")
         where.append(f"energy IN ({','.join('?'*len(codes))})"); args += codes
@@ -90,7 +96,7 @@ def listings(
         where.append("parking=?"); args.append(parking)
     if has_price:
         where.append("price_czk>0")
-    sql = (f"SELECT hash_id,category,name,usable_area,price_czk,price_m2,city,"
+    sql = (f"SELECT uid,source,category,name,usable_area,price_czk,price_m2,city,"
            f"citypart,energy,terrace,parking,condition,image,url "
            f"FROM listings WHERE {' AND '.join(where)} "
            f"ORDER BY {SORTS[sort]} LIMIT ?")
@@ -100,14 +106,14 @@ def listings(
     return rows
 
 
-@app.get("/api/listings/{hash_id}/history")
-def history(hash_id: int):
+@app.get("/api/listings/{uid}/history")
+def history(uid: str = PathParam(max_length=64, pattern="^[a-z]+:[A-Za-z0-9]+$")):
     with db() as con:
         rows = con.execute(
-            "SELECT seen_on,price_czk FROM price_history WHERE hash_id=? "
-            "ORDER BY seen_on", (hash_id,)).fetchall()
-        cur = con.execute("SELECT name,url FROM listings WHERE hash_id=?",
-                          (hash_id,)).fetchone()
+            "SELECT seen_on,price_czk FROM price_history WHERE uid=? "
+            "ORDER BY seen_on", (uid,)).fetchall()
+        cur = con.execute("SELECT name,url FROM listings WHERE uid=?",
+                          (uid,)).fetchone()
     if not cur:
         raise HTTPException(404, "unknown listing")
     return {"name": cur["name"], "url": cur["url"],
@@ -122,7 +128,12 @@ def stats():
             "SUM(category='byt') byty, SUM(category='dum') domy, "
             "SUM(energy IN ('A','B')) ab "
             "FROM listings WHERE active=1").fetchone()
-    return dict(r)
+        by_src = con.execute(
+            "SELECT source, COUNT(*) n FROM listings WHERE active=1 "
+            "GROUP BY source ORDER BY n DESC").fetchall()
+    out = dict(r)
+    out["sources"] = {row["source"]: row["n"] for row in by_src}
+    return out
 
 
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")

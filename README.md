@@ -1,11 +1,36 @@
 # reality-jihlava
 
-Scrapes [sreality.cz](https://www.sreality.cz) for flats & houses **for sale in
-okres Jihlava** (`locality_district_id=67` — Jihlava city + surroundings),
-tracks each unique property's **price development** over time, and surfaces the
-ones matching a brief: **energy class A/B, terrace, parking, ~95 m²**.
+Scrapes Czech real-estate portals for flats & houses **for sale in/around okres
+Jihlava**, tracks each unique property's **price development** over time, and
+surfaces the ones matching a brief: **energy class A/B, terrace, parking, ~95 m²**.
 
-Stdlib Python only — `urllib` + `sqlite3`. No dependencies.
+Scraper is stdlib Python only — `urllib` + `sqlite3`, no dependencies. (The web
+dashboard adds FastAPI; see below.)
+
+## Sources (`sources/`)
+
+Each source is a module exposing `fetch()` → common listing dicts; `scrape.py`
+orchestrates them and keys everything by `uid = "source:ext_id"`.
+
+| Source | How | Data | Images |
+| --- | --- | --- | --- |
+| **sreality** | JSON API, district 67 | full (energy/terrace/parking via detail) | ✗ CDN-gated → placeholder |
+| **bezrealitky** | GraphQL, `regionOsmIds R441185` | full | ✓ open CDN |
+| **idnes** | HTML scrape, `okres-jihlava` | price/area/locality only | ✓ open CDN |
+| **realingo** | `__NEXT_DATA__` JSON, ~15 km radius | price/area/locality only | ✓ open CDN |
+
+Notes:
+- **sreality images**: the sdn CDN blocks hotlinking (raw 401, transforms 400)
+  and the SPA is bot-protected against headless rendering, so sreality cards show
+  a clean placeholder. Photos come from the three open-CDN sources.
+- **energy/terrace/parking** only come from sreality + bezrealitky on the list
+  level. idnes/realingo expose them on detail pages only — not fetched (keeps the
+  crawl fast/cron-friendly), so those listings won't appear in the strict A/B +
+  terrace + parking filter. They still feed coverage, images, and price history.
+- **No cross-source dedup yet** — the same flat may appear from two portals
+  (shown with a source badge). Add fuzzy dedup if it gets noisy.
+- Add a source: drop a `sources/<name>.py` with `fetch()` and register it in
+  `sources/__init__.py`.
 
 ## Run
 

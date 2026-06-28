@@ -89,6 +89,16 @@ fieldset.energy label { flex-direction: row; align-items: center; gap: .25rem; f
 .badge.C { color: #04110c; background: #d8e36a; }
 .badge.D,.badge.E { color: #1a1305; background: var(--warn); }
 .badge.F,.badge.G { color: #fff; background: #c0473b; }
+.src {
+  position: absolute; top: .6rem; right: .6rem;
+  font-size: .62rem; font-weight: 600; letter-spacing: .03em;
+  padding: .15rem .45rem; border-radius: 6px; text-transform: lowercase;
+  background: rgba(4,17,12,.78); color: var(--muted); backdrop-filter: blur(3px);
+}
+.src-sreality { color: #e06b5b; }
+.src-bezrealitky { color: #5bb6e0; }
+.src-idnes { color: #e0c45b; }
+.src-realingo { color: #9b8fe0; }
 .card .body { padding: .8rem .9rem 1rem; }
 .card .price { font-size: 1.15rem; font-weight: 650; }
 .card .price .pm2 { font-size: .78rem; color: var(--muted); font-weight: 400; margin-left: .4rem; }

@@ -1,183 +1,121 @@
 #!/usr/bin/env python3
-"""Scrape sreality.cz for flats/houses for sale in okres Jihlava (district 67).
+"""Multi-source scraper for flats/houses for sale in/around okres Jihlava.
 
-Stdlib only. Stores every unique listing + full price history in SQLite, so the
-price development of each property is tracked across daily runs.
+Sources (see sources/): sreality, bezrealitky, idnes, realingo. Each yields a
+common listing dict; this orchestrator upserts into SQLite keyed by
+uid = "source:ext_id", records a daily price snapshot per listing, and marks a
+source's unseen listings inactive (sold/withdrawn).
 
-Filtering (energy A/B, ~95 m2, terrace, parking) is NOT done here on purpose:
-we store the whole Jihlava market so price trends stay meaningful, then
-report.py surfaces the matches. ponytail: one source (sreality, biggest CZ
-portal, clean JSON API); add bezrealitky as a second source only if coverage
-proves thin.
+ponytail: no cross-source dedup yet — the same flat can appear from two portals
+(shown with a source badge). Add fuzzy dedup if the noise becomes a problem.
 """
-import json, re, sqlite3, sys, time, urllib.request, urllib.error
+import sqlite3
 from datetime import date, datetime, timezone
 
-DISTRICT_JIHLAVA = 67          # sreality locality_district_id for okres Jihlava
-CATEGORIES = {1: "byt", 2: "dum"}   # category_main_cb: 1 flat, 2 house
-API = "https://www.sreality.cz/api/v1/estates"
-UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+from sources import SOURCES
+from sources._util import FIELDS
+
 DB = "data.db"
-DETAIL_PACE = 0.35             # seconds between detail fetches, be polite
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS listings(
+  uid TEXT PRIMARY KEY, source TEXT, ext_id TEXT, category TEXT, name TEXT,
+  usable_area INTEGER, price_czk INTEGER, price_m2 INTEGER, city TEXT, citypart TEXT,
+  energy TEXT, terrace INTEGER, parking INTEGER, condition TEXT, image TEXT, url TEXT,
+  first_seen TEXT, last_seen TEXT, active INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS price_history(
+  uid TEXT, seen_on TEXT, price_czk INTEGER, PRIMARY KEY(uid, seen_on));
+"""
 
 
-def get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.load(r)
-
-
-def cb_name(v):
-    """sreality '*_cb' fields are {'name','value'} dicts (or missing)."""
-    return v.get("name") if isinstance(v, dict) else (v or None)
-
-
-def energy_class(detail):
-    name = cb_name(detail.get("energy_efficiency_rating_cb")) or ""
-    m = re.search(r"\b([A-G])\b", name)        # "Třída A - mimořádně úsporná" -> A
-    return m.group(1) if m else None
-
-
-def listing_url(category_main, hid, seo):
-    kind = "byt" if category_main == 1 else "dum"
-    deal = "prodej"
-    return f"https://www.sreality.cz/detail/{deal}/{kind}/x/x/{hid}"
-
-
-def init_db(con):
+def migrate(con):
+    """Upgrade the old single-source (hash_id PK) schema to multi-source."""
+    cols = {r[1] for r in con.execute("PRAGMA table_info(listings)")}
+    if not cols or "uid" in cols:
+        return
     con.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS listings (
-            hash_id     INTEGER PRIMARY KEY,
-            category    TEXT,           -- byt / dum
-            name        TEXT,
-            usable_area INTEGER,        -- m2
-            price_czk   INTEGER,
-            price_m2    INTEGER,
-            city        TEXT,
-            citypart    TEXT,
-            lat         REAL,
-            lon         REAL,
-            energy      TEXT,           -- A..G
-            terrace     INTEGER,        -- 0/1
-            parking     INTEGER,        -- 0/1 (parking spot OR garage)
-            condition   TEXT,
-            image       TEXT,           -- first advert photo URL
-            url         TEXT,
-            first_seen  TEXT,
-            last_seen   TEXT,
-            active      INTEGER DEFAULT 1
-        );
-        CREATE TABLE IF NOT EXISTS price_history (
-            hash_id  INTEGER,
-            seen_on  TEXT,
-            price_czk INTEGER,
-            PRIMARY KEY (hash_id, seen_on)
-        );
-        """
-    )
-    # migrate older DBs that predate the image column
-    if "image" not in {r[1] for r in con.execute("PRAGMA table_info(listings)")}:
-        con.execute("ALTER TABLE listings ADD COLUMN image TEXT")
+        "ALTER TABLE listings RENAME TO listings_old;"
+        "ALTER TABLE price_history RENAME TO price_history_old;")
+    con.executescript(SCHEMA)
+    con.execute(
+        "INSERT INTO listings(uid,source,ext_id,category,name,usable_area,price_czk,"
+        "price_m2,city,citypart,energy,terrace,parking,condition,image,url,"
+        "first_seen,last_seen,active) "
+        "SELECT 'sreality:'||hash_id,'sreality',CAST(hash_id AS TEXT),category,name,"
+        "usable_area,price_czk,price_m2,city,citypart,energy,terrace,parking,condition,"
+        "NULL,url,first_seen,last_seen,active FROM listings_old")
+    con.execute(
+        "INSERT OR IGNORE INTO price_history(uid,seen_on,price_czk) "
+        "SELECT 'sreality:'||hash_id,seen_on,price_czk FROM price_history_old")
+    con.executescript("DROP TABLE listings_old; DROP TABLE price_history_old;")
 
 
-def scrape_list(category_main):
-    """Yield (hash_id, advert_name, locality, price_czk, usable_area_guess)."""
-    offset, limit = 0, 100   # sreality pages by offset; the `page` param is ignored
-    while True:
-        url = (f"{API}/search?category_main_cb={category_main}"
-               f"&category_type_cb=1&locality_district_id={DISTRICT_JIHLAVA}"
-               f"&per_page={limit}&offset={offset}")
-        data = get(url)
-        results = data.get("results", [])
-        for r in results:
-            yield r
-        total = data.get("pagination", {}).get("total", 0)
-        offset += len(results)
-        if not results or offset >= total:
-            break
-        time.sleep(0.2)
+INSERT = (
+    "INSERT INTO listings(uid,source,ext_id,category,name,usable_area,price_czk,"
+    "price_m2,city,citypart,energy,terrace,parking,condition,image,url,"
+    "first_seen,last_seen,active) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)")
 
-
-def area_from_name(name):
-    m = re.search(r"(\d+)\s*m", name or "")
-    return int(m.group(1)) if m else None
+UPDATE = (
+    "UPDATE listings SET name=?,usable_area=COALESCE(?,usable_area),price_czk=?,"
+    "price_m2=COALESCE(?,price_m2),last_seen=?,active=1,city=COALESCE(?,city),"
+    "citypart=COALESCE(?,citypart),energy=COALESCE(?,energy),"
+    "terrace=COALESCE(?,terrace),parking=COALESCE(?,parking),"
+    "condition=COALESCE(?,condition),image=COALESCE(?,image) WHERE uid=?")
 
 
 def main():
     today = date.today().isoformat()
     con = sqlite3.connect(DB)
-    init_db(con)
-    seen = set()
-    new, updated, price_changes = 0, 0, 0
+    con.executescript(SCHEMA)
+    migrate(con)
+    report = []
 
-    for cat_cb, cat_name in CATEGORIES.items():
-        for r in scrape_list(cat_cb):
-            hid = r["hash_id"]
-            seen.add(hid)
-            price = int(r.get("price_czk") or 0)
-            loc = r.get("locality", {})
-            name = r.get("advert_name")
+    for name, fetch in SOURCES.items():
+        seen, new, upd, changes = set(), 0, 0, 0
+        err = None
+        try:
+            for l in fetch():
+                uid = f"{l['source']}:{l['ext_id']}"
+                if uid in seen:
+                    continue
+                seen.add(uid)
+                price = l["price_czk"]
+                area = l["usable_area"]
+                pm2 = int(price / area) if price and area else None
+                row = con.execute("SELECT price_czk FROM listings WHERE uid=?", (uid,)).fetchone()
+                if row is None:
+                    con.execute(INSERT, (
+                        uid, l["source"], l["ext_id"], l["category"], l["name"], area,
+                        price, pm2, l["city"], l["citypart"], l["energy"], l["terrace"],
+                        l["parking"], l["condition"], l["image"], l["url"], today, today))
+                    new += 1
+                else:
+                    con.execute(UPDATE, (
+                        l["name"], area, price, pm2, today, l["city"], l["citypart"],
+                        l["energy"], l["terrace"], l["parking"], l["condition"],
+                        l["image"], uid))
+                    if row[0] != price and price:
+                        changes += 1
+                    upd += 1
+                if price:
+                    con.execute("INSERT OR REPLACE INTO price_history(uid,seen_on,price_czk) "
+                                "VALUES(?,?,?)", (uid, today, price))
+        except Exception as e:                       # one source failing must not kill the rest
+            err = repr(e)
+        if seen:
+            # mark this source's unseen listings as gone
+            con.execute(  # nosemgrep: sqlalchemy-execute-raw-query — only `?` placeholders, values bound
+                f"UPDATE listings SET active=0 WHERE source=? AND active=1 AND "
+                f"uid NOT IN ({','.join('?'*len(seen))})", (name, *seen))
+        con.commit()
+        report.append((name, new, upd, changes, len(seen), err))
 
-            row = con.execute("SELECT price_czk, energy FROM listings WHERE hash_id=?",
-                              (hid,)).fetchone()
-            # Detail fetch only when we have no enrichment yet (energy unknown).
-            energy = terrace = parking = condition = area = lat = lon = None
-            if row is None or row[1] is None:
-                try:
-                    d = get(f"{API}/{hid}").get("result", {})
-                    energy = energy_class(d)
-                    terrace = 1 if (d.get("terrace") or d.get("terrace_area")) else 0
-                    parking = 1 if (d.get("parking") or d.get("parking_lots")
-                                    or d.get("garage") or d.get("garage_count")) else 0
-                    condition = cb_name(d.get("building_condition"))
-                    area = d.get("usable_area") or d.get("floor_area")
-                    g = (d.get("locality") or {}).get("gps") or {}
-                    lat, lon = g.get("lat"), g.get("lon")
-                    time.sleep(DETAIL_PACE)
-                except urllib.error.HTTPError:
-                    pass
-            area = area or area_from_name(name)
-            price_m2 = int(price / area) if price and area else None
-            imgs = r.get("advert_images") or []
-            image = ("https:" + imgs[0]) if imgs and imgs[0].startswith("//") else (imgs[0] if imgs else None)
-
-            if row is None:
-                con.execute(
-                    """INSERT INTO listings(hash_id,category,name,usable_area,price_czk,
-                       price_m2,city,citypart,lat,lon,energy,terrace,parking,condition,
-                       image,url,first_seen,last_seen,active)
-                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)""",
-                    (hid, cat_name, name, area, price, price_m2, loc.get("city"),
-                     loc.get("citypart"), lat, lon, energy, terrace, parking,
-                     condition, image, listing_url(cat_cb, hid, None), today, today))
-                new += 1
-            else:
-                con.execute(
-                    "UPDATE listings SET name=?,usable_area=COALESCE(?,usable_area),"
-                    "price_czk=?,price_m2=COALESCE(?,price_m2),last_seen=?,active=1,"
-                    "energy=COALESCE(?,energy),terrace=COALESCE(?,terrace),"
-                    "parking=COALESCE(?,parking),condition=COALESCE(?,condition),"
-                    "image=COALESCE(?,image) "
-                    "WHERE hash_id=?",
-                    (name, area, price, price_m2, today, energy, terrace, parking,
-                     condition, image, hid))
-                if row[0] != price:
-                    price_changes += 1
-                updated += 1
-
-            con.execute(
-                "INSERT OR REPLACE INTO price_history(hash_id,seen_on,price_czk) VALUES(?,?,?)",
-                (hid, today, price))
-
-    # Listings not seen this run = sold/withdrawn. stdlib sqlite3; `%` injects
-    # only `?` placeholders, hash_ids bound as params via tuple(seen).
-    gone = con.execute("UPDATE listings SET active=0 WHERE active=1 AND hash_id NOT IN (%s)"  # nosemgrep: sqlalchemy-execute-raw-query
-                       % ",".join("?" * len(seen)), tuple(seen)).rowcount if seen else 0
-    con.commit()
     con.close()
-    print(f"[{datetime.now(timezone.utc).isoformat()}] new={new} updated={updated} "
-          f"price_changes={price_changes} delisted={gone} total_seen={len(seen)}")
+    stamp = datetime.now(timezone.utc).isoformat()
+    print(f"[{stamp}]")
+    for name, new, upd, ch, s, err in report:
+        line = f"  {name:12} new={new:4} upd={upd:4} dprice={ch:3} seen={s:4}"
+        print(line + (f"  ERROR={err}" if err else ""))
 
 
 if __name__ == "__main__":

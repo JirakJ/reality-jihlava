@@ -12,12 +12,24 @@ function energyCodes() {
   return [...document.querySelectorAll("#f-energy input:checked")].map((c) => c.value);
 }
 
+// escape untrusted scraped strings before they hit innerHTML (XSS guard)
+const esc = (s) => s == null ? "" : String(s).replace(/[&<>"']/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// only allow http(s) image URLs (the CSP also restricts hosts)
+const safeImg = (u) => (typeof u === "string" && /^https?:\/\//.test(u)) ? u : null;
+
+function sources() {
+  return [...document.querySelectorAll("#f-source input:checked")].map((c) => c.value);
+}
+
 function query() {
   const p = new URLSearchParams();
   const cat = $("#f-category").value;
   if (cat) p.set("category", cat);
   const en = energyCodes();
   if (en.length && en.length < 7) p.set("energy", en.join(","));
+  const src = sources();
+  if (src.length && src.length < 4) p.set("source", src.join(","));
   p.set("area_min", $("#f-amin").value || 0);
   p.set("area_max", $("#f-amax").value || 10000);
   if ($("#f-terrace").checked) p.set("terrace", 1);
@@ -34,23 +46,26 @@ function card(l) {
   const price = l.price_czk
     ? `<div class="price">${fmt(l.price_czk)} Kč${l.price_m2 ? `<span class="pm2">${fmt(l.price_m2)} Kč/m²</span>` : ""}</div>`
     : `<div class="price none">cena na vyžádání</div>`;
-  const thumb = l.image
-    ? `<img loading="lazy" alt="" src="${l.image}">`
+  const img = safeImg(l.image);
+  const thumb = img
+    ? `<img loading="lazy" alt="" src="${esc(img)}">`
     : `<div class="ph">⌂</div>`;
-  const loc = [l.city, l.citypart].filter(Boolean).join(" · ");
+  const loc = [l.city, l.citypart].filter(Boolean).map(esc).join(" · ");
   el.innerHTML = `
-    <div class="thumb">${thumb}${l.energy ? `<span class="badge ${l.energy}">${l.energy}</span>` : ""}</div>
+    <div class="thumb">${thumb}
+      ${l.energy ? `<span class="badge ${esc(l.energy)}">${esc(l.energy)}</span>` : ""}
+      <span class="src src-${esc(l.source)}">${esc(l.source)}</span></div>
     <div class="body">
       ${price}
-      <div class="name">${l.name || ""}</div>
-      <div class="meta"><span>${l.usable_area || "?"} m²</span><span>${l.category}</span><span>${loc}</span></div>
+      <div class="name">${esc(l.name)}</div>
+      <div class="meta"><span>${l.usable_area || "?"} m²</span><span>${esc(l.category)}</span><span>${loc}</span></div>
       <div class="tags">
         <span class="tag ${l.terrace ? "on" : ""}">terasa</span>
         <span class="tag ${l.parking ? "on" : ""}">parkování</span>
-        ${l.condition ? `<span class="tag">${l.condition}</span>` : ""}
+        ${l.condition ? `<span class="tag">${esc(l.condition)}</span>` : ""}
       </div>
     </div>`;
-  const open = () => showHistory(l.hash_id);
+  const open = () => showHistory(l.uid);
   el.addEventListener("click", open);
   el.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
   return el;
@@ -73,10 +88,10 @@ async function load() {
 }
 
 let chart;
-async function showHistory(id) {
-  const d = await json(`/api/listings/${id}/history`);
+async function showHistory(uid) {
+  const d = await json(`/api/listings/${encodeURIComponent(uid)}/history`);
   $("#modal-title").textContent = d.name;
-  $("#modal-link").href = d.url;
+  $("#modal-link").href = /^https?:\/\//.test(d.url || "") ? d.url : "#";  // no javascript: URLs
   $("#modal").hidden = false;
   const ctx = $("#chart");
   if (chart) chart.destroy();
@@ -106,6 +121,7 @@ function closeModal() { $("#modal").hidden = true; if (chart) { chart.destroy();
 function preset() {
   $("#f-category").value = "";
   document.querySelectorAll("#f-energy input").forEach((c) => { c.checked = "AB".includes(c.value); });
+  document.querySelectorAll("#f-source input").forEach((c) => { c.checked = true; });
   $("#f-amin").value = 80; $("#f-amax").value = 115;
   $("#f-terrace").checked = true; $("#f-parking").checked = true;
   $("#f-sort").value = "best";
