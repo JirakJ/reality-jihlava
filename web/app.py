@@ -9,7 +9,9 @@ CSP/security headers, same-origin only, bound to 127.0.0.1.
 ponytail: no auth — localhost-only personal tool over public listings. Add a
 reverse proxy + auth before ever exposing it.  Run:  python web/app.py
 """
+import re
 import sqlite3
+import unicodedata
 from pathlib import Path
 from typing import Optional
 
@@ -134,6 +136,91 @@ def stats():
     out = dict(r)
     out["sources"] = {row["source"]: row["n"] for row in by_src}
     return out
+
+
+DISP_RE = re.compile(r"(\d\s*\+\s*(?:kk|\d))", re.I)
+
+
+def _norm(s):
+    """lowercase + strip diacritics, for matching obec names across portals."""
+    s = unicodedata.normalize("NFKD", s or "")
+    return "".join(c for c in s if not unicodedata.combining(c)).lower().strip()
+
+
+def _disp(name):
+    """'Prodej bytu 3+kk 74 m²' -> '3+kk'; '' when the name has no disposition."""
+    m = DISP_RE.search(name or "")
+    return m.group(1).replace(" ", "").lower() if m else ""
+
+
+def _avg(items):
+    p = [i["price_czk"] for i in items if i["price_czk"]]
+    return sum(p) / len(p) if p else None
+
+
+@app.get("/api/matches")
+def matches():
+    """Same property listed on multiple portals: grouped by category + obec +
+    area + disposition (so 2+1 and 3+kk of the same area don't merge). Listings
+    whose name carries no disposition (e.g. realingo addresses) attach to the
+    nearest-price same-area group. Heuristic — the per-portal price spread shown
+    in the UI reveals any mis-grouping."""
+    with db() as con:
+        rows = [dict(r) for r in con.execute(
+            "SELECT uid,source,category,name,usable_area,price_czk,price_m2,city,"
+            "citypart,energy,image,url FROM listings WHERE active=1 "
+            "AND usable_area IS NOT NULL AND city IS NOT NULL")]
+
+    base = lambda r: (r["category"], _norm(r["city"]), r["usable_area"])
+    groups, loose = {}, []
+    for r in rows:
+        d = _disp(r["name"])
+        if d:
+            groups.setdefault(base(r) + (d,), []).append(r)
+        else:
+            loose.append(r)
+
+    by_base = {}
+    for key, items in groups.items():
+        by_base.setdefault(key[:3], []).append(key)
+    for r in loose:
+        cands = by_base.get(base(r))
+        if cands and r["price_czk"]:
+            key = min(cands, key=lambda k: abs((_avg(groups[k]) or 0) - r["price_czk"]))
+            groups[key].append(r)
+        else:
+            groups.setdefault(base(r) + ("",), []).append(r)
+
+    out = []
+    for items in groups.values():
+        # split a same-(cat,city,area,disp) bucket into price clusters: the same
+        # property sits within ~15% across portals; bigger jumps = distinct units.
+        priced = sorted((i for i in items if i["price_czk"]), key=lambda i: i["price_czk"])
+        cluster = []
+        for it in priced:
+            if cluster and it["price_czk"] > cluster[-1]["price_czk"] * 1.15:
+                out += _emit(cluster)
+                cluster = []
+            cluster.append(it)
+        out += _emit(cluster)
+    out.sort(key=lambda g: (-len(g["sources"]), -(g["spread"] or 0)))
+    return out
+
+
+def _emit(cluster):
+    if len({i["source"] for i in cluster}) < 2:          # cross-portal only
+        return []
+    prices = [i["price_czk"] for i in cluster]
+    return [{
+        "category": cluster[0]["category"], "area": cluster[0]["usable_area"],
+        "city": cluster[0]["city"], "citypart": cluster[0]["citypart"],
+        "energy": next((i["energy"] for i in cluster if i["energy"]), None),
+        "image": next((i["image"] for i in cluster if i["image"]), None),
+        "sources": sorted({i["source"] for i in cluster}),
+        "spread": max(prices) - min(prices),
+        "min_price": min(prices),
+        "listings": cluster,
+    }]
 
 
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")

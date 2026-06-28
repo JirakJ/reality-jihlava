@@ -28,8 +28,12 @@ Notes:
   level. idnes/realingo expose them on detail pages only — not fetched (keeps the
   crawl fast/cron-friendly), so those listings won't appear in the strict A/B +
   terrace + parking filter. They still feed coverage, images, and price history.
-- **No cross-source dedup yet** — the same flat may appear from two portals
-  (shown with a source badge). Add fuzzy dedup if it gets noisy.
+- **Cross-portal matching** (`/api/matches`, "⇄ Shody portálů" in the UI): the
+  same property listed on several portals is grouped and shown with a
+  price-per-portal table. Heuristic key = category + obec + area + disposition,
+  then split into ±15 % price clusters (the same flat sits within ~15 % across
+  portals; bigger jumps = distinct units). Address-only names (realingo) attach
+  to the nearest-price group. The per-portal price spread surfaces mis-grouping.
 - Add a source: drop a `sources/<name>.py` with `fetch()` and register it in
   `sources/__init__.py`.
 

@@ -71,7 +71,55 @@ function card(l) {
   return el;
 }
 
+function priceRow(l) {
+  const href = /^https?:\/\//.test(l.url || "") ? esc(l.url) : "#";
+  return `<tr>
+    <td><span class="src src-${esc(l.source)} inline">${esc(l.source)}</span></td>
+    <td class="pr">${l.price_czk ? fmt(l.price_czk) + " Kč" : "—"}</td>
+    <td class="pm2c">${l.price_m2 ? fmt(l.price_m2) : ""}</td>
+    <td><a href="${href}" target="_blank" rel="noopener noreferrer" aria-label="otevřít">→</a></td>
+  </tr>`;
+}
+
+function matchCard(g) {
+  const el = document.createElement("article");
+  el.className = "card match";
+  const img = safeImg(g.image) ? `<img loading="lazy" alt="" src="${esc(g.image)}">` : `<div class="ph">⌂</div>`;
+  const loc = [g.city, g.citypart].filter(Boolean).map(esc).join(" · ");
+  el.innerHTML = `
+    <div class="thumb">${img}
+      ${g.energy ? `<span class="badge ${esc(g.energy)}">${esc(g.energy)}</span>` : ""}
+      <span class="src-count">${g.sources.length}× portál</span></div>
+    <div class="body">
+      <div class="name">${esc(g.category)} · ${g.area} m² · ${loc}</div>
+      <table class="ptable">
+        <thead><tr><th>portál</th><th>cena</th><th>Kč/m²</th><th></th></tr></thead>
+        <tbody>${g.listings.map(priceRow).join("")}</tbody>
+      </table>
+      ${g.spread ? `<div class="spread">rozdíl cen: <b>${fmt(g.spread)} Kč</b></div>` : ""}
+    </div>`;
+  return el;
+}
+
+async function loadMatches() {
+  $("#f-matches").classList.add("on");
+  const grid = $("#grid");
+  grid.innerHTML = `<div class="empty">Hledám shody napříč portály…</div>`;
+  try {
+    const g = await json("/api/matches");
+    $("#count").textContent = `${g.length} nemovitostí na ≥2 portálech`;
+    grid.innerHTML = "";
+    if (!g.length) { grid.innerHTML = `<div class="empty">Žádné shody napříč portály.</div>`; return; }
+    const frag = document.createDocumentFragment();
+    g.forEach((x) => frag.appendChild(matchCard(x)));
+    grid.appendChild(frag);
+  } catch (e) {
+    grid.innerHTML = `<div class="empty">Chyba načítání (${e.message}).</div>`;
+  }
+}
+
 async function load() {
+  $("#f-matches").classList.remove("on");
   const grid = $("#grid");
   grid.innerHTML = `<div class="empty">Načítám…</div>`;
   try {
@@ -140,6 +188,7 @@ async function init() {
   document.querySelectorAll(".filters input, .filters select").forEach((el) =>
     el.addEventListener("change", load));
   $("#f-preset").addEventListener("click", preset);
+  $("#f-matches").addEventListener("click", loadMatches);
   $("#modal-close").addEventListener("click", closeModal);
   $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
