@@ -42,7 +42,9 @@ def main():
           AND usable_area BETWEEN ? AND ?
         ORDER BY ABS(usable_area-95), price_m2
     """
-    rows = con.execute(q, (*ENERGY, AREA_MIN, AREA_MAX)).fetchall()
+    # stdlib sqlite3; f-string injects only `?` placeholders, all values bound
+    # as params (ENERGY is a constant). Safe variable-length IN clause.
+    rows = con.execute(q, (*ENERGY, AREA_MIN, AREA_MAX)).fetchall()  # nosemgrep: sqlalchemy-execute-raw-query
 
     lines = [f"# Matches — okres Jihlava ({date.today().isoformat()})",
              "",

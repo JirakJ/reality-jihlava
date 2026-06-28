@@ -163,8 +163,9 @@ def main():
                 "INSERT OR REPLACE INTO price_history(hash_id,seen_on,price_czk) VALUES(?,?,?)",
                 (hid, today, price))
 
-    # Listings not seen this run = sold/withdrawn.
-    gone = con.execute("UPDATE listings SET active=0 WHERE active=1 AND hash_id NOT IN (%s)"
+    # Listings not seen this run = sold/withdrawn. stdlib sqlite3; `%` injects
+    # only `?` placeholders, hash_ids bound as params via tuple(seen).
+    gone = con.execute("UPDATE listings SET active=0 WHERE active=1 AND hash_id NOT IN (%s)"  # nosemgrep: sqlalchemy-execute-raw-query
                        % ",".join("?" * len(seen)), tuple(seen)).rowcount if seen else 0
     con.commit()
     con.close()
