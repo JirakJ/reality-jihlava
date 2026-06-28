@@ -1,0 +1,133 @@
+"use strict";
+const $ = (s) => document.querySelector(s);
+const fmt = (n) => n ? n.toLocaleString("cs-CZ") : null;
+
+async function json(url) {
+  const r = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+function energyCodes() {
+  return [...document.querySelectorAll("#f-energy input:checked")].map((c) => c.value);
+}
+
+function query() {
+  const p = new URLSearchParams();
+  const cat = $("#f-category").value;
+  if (cat) p.set("category", cat);
+  const en = energyCodes();
+  if (en.length && en.length < 7) p.set("energy", en.join(","));
+  p.set("area_min", $("#f-amin").value || 0);
+  p.set("area_max", $("#f-amax").value || 10000);
+  if ($("#f-terrace").checked) p.set("terrace", 1);
+  if ($("#f-parking").checked) p.set("parking", 1);
+  if ($("#f-price").checked) p.set("has_price", 1);
+  p.set("sort", $("#f-sort").value);
+  return p.toString();
+}
+
+function card(l) {
+  const el = document.createElement("article");
+  el.className = "card";
+  el.tabIndex = 0;
+  const price = l.price_czk
+    ? `<div class="price">${fmt(l.price_czk)} Kč${l.price_m2 ? `<span class="pm2">${fmt(l.price_m2)} Kč/m²</span>` : ""}</div>`
+    : `<div class="price none">cena na vyžádání</div>`;
+  const thumb = l.image
+    ? `<img loading="lazy" alt="" src="${l.image}">`
+    : `<div class="ph">⌂</div>`;
+  const loc = [l.city, l.citypart].filter(Boolean).join(" · ");
+  el.innerHTML = `
+    <div class="thumb">${thumb}${l.energy ? `<span class="badge ${l.energy}">${l.energy}</span>` : ""}</div>
+    <div class="body">
+      ${price}
+      <div class="name">${l.name || ""}</div>
+      <div class="meta"><span>${l.usable_area || "?"} m²</span><span>${l.category}</span><span>${loc}</span></div>
+      <div class="tags">
+        <span class="tag ${l.terrace ? "on" : ""}">terasa</span>
+        <span class="tag ${l.parking ? "on" : ""}">parkování</span>
+        ${l.condition ? `<span class="tag">${l.condition}</span>` : ""}
+      </div>
+    </div>`;
+  const open = () => showHistory(l.hash_id);
+  el.addEventListener("click", open);
+  el.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
+  return el;
+}
+
+async function load() {
+  const grid = $("#grid");
+  grid.innerHTML = `<div class="empty">Načítám…</div>`;
+  try {
+    const rows = await json("/api/listings?" + query());
+    $("#count").textContent = `${rows.length} nemovitostí`;
+    grid.innerHTML = "";
+    if (!rows.length) { grid.innerHTML = `<div class="empty">Žádná nemovitost neodpovídá filtru.</div>`; return; }
+    const frag = document.createDocumentFragment();
+    rows.forEach((l) => frag.appendChild(card(l)));
+    grid.appendChild(frag);
+  } catch (e) {
+    grid.innerHTML = `<div class="empty">Chyba načítání (${e.message}).</div>`;
+  }
+}
+
+let chart;
+async function showHistory(id) {
+  const d = await json(`/api/listings/${id}/history`);
+  $("#modal-title").textContent = d.name;
+  $("#modal-link").href = d.url;
+  $("#modal").hidden = false;
+  const ctx = $("#chart");
+  if (chart) chart.destroy();
+  chart = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: d.points.map((p) => p.date),
+      datasets: [{
+        label: "Cena (Kč)",
+        data: d.points.map((p) => p.price),
+        borderColor: "#34e2a8", backgroundColor: "rgba(52,226,168,.15)",
+        fill: true, tension: .25, pointRadius: 3,
+      }],
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { ticks: { color: "#8a99a8", callback: (v) => (v / 1e6).toFixed(1) + "M" }, grid: { color: "#232e3a" } },
+        x: { ticks: { color: "#8a99a8" }, grid: { display: false } },
+      },
+    },
+  });
+}
+
+function closeModal() { $("#modal").hidden = true; if (chart) { chart.destroy(); chart = null; } }
+
+function preset() {
+  $("#f-category").value = "";
+  document.querySelectorAll("#f-energy input").forEach((c) => { c.checked = "AB".includes(c.value); });
+  $("#f-amin").value = 80; $("#f-amax").value = 115;
+  $("#f-terrace").checked = true; $("#f-parking").checked = true;
+  $("#f-sort").value = "best";
+  load();
+}
+
+async function init() {
+  try {
+    const s = await json("/api/stats");
+    $("#stats").innerHTML =
+      `<div><b>${s.total}</b><span>nabídek</span></div>` +
+      `<div><b>${s.byty}</b><span>bytů</span></div>` +
+      `<div><b>${s.domy}</b><span>domů</span></div>` +
+      `<div><b>${s.ab}</b><span>třída A/B</span></div>`;
+  } catch { /* stats are decorative */ }
+  document.querySelectorAll(".filters input, .filters select").forEach((el) =>
+    el.addEventListener("change", load));
+  $("#f-preset").addEventListener("click", preset);
+  $("#modal-close").addEventListener("click", closeModal);
+  $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+  load();
+}
+
+init();

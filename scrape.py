@@ -62,6 +62,7 @@ def init_db(con):
             terrace     INTEGER,        -- 0/1
             parking     INTEGER,        -- 0/1 (parking spot OR garage)
             condition   TEXT,
+            image       TEXT,           -- first advert photo URL
             url         TEXT,
             first_seen  TEXT,
             last_seen   TEXT,
@@ -75,6 +76,9 @@ def init_db(con):
         );
         """
     )
+    # migrate older DBs that predate the image column
+    if "image" not in {r[1] for r in con.execute("PRAGMA table_info(listings)")}:
+        con.execute("ALTER TABLE listings ADD COLUMN image TEXT")
 
 
 def scrape_list(category_main):
@@ -135,26 +139,29 @@ def main():
                     pass
             area = area or area_from_name(name)
             price_m2 = int(price / area) if price and area else None
+            imgs = r.get("advert_images") or []
+            image = ("https:" + imgs[0]) if imgs and imgs[0].startswith("//") else (imgs[0] if imgs else None)
 
             if row is None:
                 con.execute(
                     """INSERT INTO listings(hash_id,category,name,usable_area,price_czk,
                        price_m2,city,citypart,lat,lon,energy,terrace,parking,condition,
-                       url,first_seen,last_seen,active)
-                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)""",
+                       image,url,first_seen,last_seen,active)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)""",
                     (hid, cat_name, name, area, price, price_m2, loc.get("city"),
                      loc.get("citypart"), lat, lon, energy, terrace, parking,
-                     condition, listing_url(cat_cb, hid, None), today, today))
+                     condition, image, listing_url(cat_cb, hid, None), today, today))
                 new += 1
             else:
                 con.execute(
                     "UPDATE listings SET name=?,usable_area=COALESCE(?,usable_area),"
                     "price_czk=?,price_m2=COALESCE(?,price_m2),last_seen=?,active=1,"
                     "energy=COALESCE(?,energy),terrace=COALESCE(?,terrace),"
-                    "parking=COALESCE(?,parking),condition=COALESCE(?,condition) "
+                    "parking=COALESCE(?,parking),condition=COALESCE(?,condition),"
+                    "image=COALESCE(?,image) "
                     "WHERE hash_id=?",
                     (name, area, price, price_m2, today, energy, terrace, parking,
-                     condition, hid))
+                     condition, image, hid))
                 if row[0] != price:
                     price_changes += 1
                 updated += 1

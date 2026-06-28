@@ -12,6 +12,10 @@ Stdlib Python only — `urllib` + `sqlite3`. No dependencies.
 ```bash
 python scrape.py     # fetch market -> data.db (+ price_history)
 python report.py     # write MATCHES.md from your filters
+
+# visual dashboard (FastAPI, http://127.0.0.1:8000):
+python -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python web/app.py
 ```
 
 Tune the size window: `AREA_MIN=85 AREA_MAX=105 python report.py`.
@@ -28,6 +32,17 @@ Tune the size window: `AREA_MIN=85 AREA_MAX=105 python report.py`.
   property's price move (`↓ 5 900 000 → 5 600 000 Kč (-5.1%)`).
 - **GitHub Action** runs daily and commits `data.db` + `MATCHES.md` back, so the
   price history accumulates without a server.
+
+## Web dashboard (`web/`)
+
+Standalone read-only viewer over `data.db`: photo cards, live filters (type,
+energy, area, terrace, parking), and a per-listing **price-development chart**.
+Dark UI, vanilla JS + Chart.js, FastAPI backend.
+
+Security: read-only DB handle (`mode=ro`), every query parameterized, all inputs
+validated, strict CSP + security headers, same-origin only, bound to
+`127.0.0.1`. No auth — it's a localhost personal tool; put a proxy + auth in
+front before exposing it.
 
 ## Data model (`data.db`)
 

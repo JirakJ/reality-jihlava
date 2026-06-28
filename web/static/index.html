@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reality Jihlava</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="dot"></span>
+      <h1>Reality&nbsp;<em>Jihlava</em></h1>
+      <span class="sub">okres Jihlava · sreality</span>
+    </div>
+    <div id="stats" class="stats"></div>
+  </header>
+
+  <section class="filters" aria-label="Filtry">
+    <label>Typ
+      <select id="f-category">
+        <option value="">vše</option>
+        <option value="byt">byt</option>
+        <option value="dum">dům</option>
+      </select>
+    </label>
+    <fieldset class="energy" id="f-energy">
+      <legend>Energie</legend>
+      <label><input type="checkbox" value="A" checked> A</label>
+      <label><input type="checkbox" value="B" checked> B</label>
+      <label><input type="checkbox" value="C"> C</label>
+      <label><input type="checkbox" value="D"> D</label>
+      <label><input type="checkbox" value="E"> E</label>
+      <label><input type="checkbox" value="F"> F</label>
+      <label><input type="checkbox" value="G"> G</label>
+    </fieldset>
+    <label>Plocha min
+      <input id="f-amin" type="number" min="0" max="10000" value="0" step="5">
+    </label>
+    <label>Plocha max
+      <input id="f-amax" type="number" min="0" max="10000" value="10000" step="5">
+    </label>
+    <label class="chk"><input id="f-terrace" type="checkbox"> Terasa</label>
+    <label class="chk"><input id="f-parking" type="checkbox"> Parkování</label>
+    <label class="chk"><input id="f-price" type="checkbox"> Jen s cenou</label>
+    <label>Řazení
+      <select id="f-sort">
+        <option value="best">nejblíž 95 m²</option>
+        <option value="price">cena ↑</option>
+        <option value="price_d">cena ↓</option>
+        <option value="pm2">Kč/m² ↑</option>
+        <option value="area">plocha ↓</option>
+        <option value="newest">nejnovější</option>
+      </select>
+    </label>
+    <button id="f-preset" type="button" class="preset">★ Můj výběr</button>
+    <span id="count" class="count"></span>
+  </section>
+
+  <main id="grid" class="grid" aria-live="polite"></main>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card">
+      <button id="modal-close" class="close" aria-label="Zavřít">×</button>
+      <h2 id="modal-title"></h2>
+      <canvas id="chart" height="160"></canvas>
+      <a id="modal-link" href="#" target="_blank" rel="noopener noreferrer">Otevřít na sreality →</a>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
