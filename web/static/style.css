@@ -95,6 +95,9 @@ fieldset.energy label { flex-direction: row; align-items: center; gap: .25rem; f
   padding: .15rem .45rem; border-radius: 6px; text-transform: lowercase;
   background: rgba(4,17,12,.78); color: var(--muted); backdrop-filter: blur(3px);
 }
+.src.multi { background: rgba(52,226,168,.92); color: #04110c; font-weight: 700; }
+.ptable.mini { margin-top: .6rem; }
+.ptable.mini td { font-size: .76rem; padding: .22rem .35rem .22rem 0; }
 .src-sreality { color: #e06b5b; }
 .src-bezrealitky { color: #5bb6e0; }
 .src-idnes { color: #e0c45b; }

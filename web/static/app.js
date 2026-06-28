@@ -51,10 +51,17 @@ function card(l) {
     ? `<img loading="lazy" alt="" src="${esc(img)}">`
     : `<div class="ph">⌂</div>`;
   const loc = [l.city, l.citypart].filter(Boolean).map(esc).join(" · ");
+  const multi = l.n_portals > 1;
+  const badge = multi
+    ? `<span class="src multi">${l.n_portals}× portál</span>`
+    : `<span class="src src-${esc(l.source)}">${esc(l.source)}</span>`;
+  const offers = multi
+    ? `<table class="ptable mini"><tbody>${(l.offers || []).map(priceRow).join("")}</tbody></table>`
+    : "";
   el.innerHTML = `
     <div class="thumb">${thumb}
       ${l.energy ? `<span class="badge ${esc(l.energy)}">${esc(l.energy)}</span>` : ""}
-      <span class="src src-${esc(l.source)}">${esc(l.source)}</span></div>
+      ${badge}</div>
     <div class="body">
       ${price}
       <div class="name">${esc(l.name)}</div>
@@ -64,6 +71,7 @@ function card(l) {
         <span class="tag ${l.parking ? "on" : ""}">parkování</span>
         ${l.condition ? `<span class="tag">${esc(l.condition)}</span>` : ""}
       </div>
+      ${offers}
     </div>`;
   const open = () => showHistory(l.uid);
   el.addEventListener("click", open);

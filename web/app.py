@@ -101,11 +101,40 @@ def listings(
     sql = (f"SELECT uid,source,category,name,usable_area,price_czk,price_m2,city,"
            f"citypart,energy,terrace,parking,condition,image,url "
            f"FROM listings WHERE {' AND '.join(where)} "
-           f"ORDER BY {SORTS[sort]} LIMIT ?")
-    args.append(limit)
+           f"ORDER BY {SORTS[sort]} LIMIT 3000")
     with db() as con:
         rows = [dict(r) for r in con.execute(sql, args)]
-    return rows
+
+    # Collapse cross-portal duplicates: one card per property, keeping the
+    # sort-order representative (first in the SQL-sorted set). The card carries
+    # every portal's offer so the price comparison stays visible.
+    gid = {}
+    for i, cl in enumerate(_cluster_groups(rows)):
+        for it in cl:
+            gid[it["uid"]] = i
+    reps, order = {}, []
+    for r in rows:
+        g = gid[r["uid"]]
+        if g not in reps:
+            rep = dict(r)
+            rep["members"] = []
+            reps[g] = rep
+            order.append(g)
+        reps[g]["members"].append(r)
+
+    out = []
+    for g in order[:limit]:
+        rep = reps[g]
+        mem = rep.pop("members")
+        srcs = sorted({m["source"] for m in mem})
+        rep["portals"] = srcs
+        rep["n_portals"] = len(srcs)
+        rep["offers"] = sorted(
+            ({"source": m["source"], "price_czk": m["price_czk"],
+              "price_m2": m["price_m2"], "url": m["url"]} for m in mem),
+            key=lambda x: x["price_czk"] or 1 << 62)
+        out.append(rep)
+    return out
 
 
 @app.get("/api/listings/{uid}/history")
@@ -158,69 +187,77 @@ def _avg(items):
     return sum(p) / len(p) if p else None
 
 
+def _cluster_groups(rows):
+    """Partition listings so cross-portal duplicates of one property land in the
+    same group. Key = category + obec + area + disposition; disposition-less
+    names (realingo addresses) attach to the nearest-price same-area bucket; each
+    bucket is split into ±15% price clusters (same flat sits within ~15% across
+    portals, bigger jumps = distinct units). Every row lands in exactly one
+    cluster (non-bucketable / priceless rows become singletons)."""
+    base = lambda r: (r["category"], _norm(r["city"]), r["usable_area"])
+    buckets, loose, singles = {}, [], []
+    for r in rows:
+        if r["usable_area"] is None or not r["city"]:
+            singles.append([r]); continue
+        d = _disp(r["name"])
+        if d:
+            buckets.setdefault(base(r) + (d,), []).append(r)
+        else:
+            loose.append(r)
+    by_base = {}
+    for key in buckets:
+        by_base.setdefault(key[:3], []).append(key)
+    for r in loose:
+        cands = by_base.get(base(r))
+        if cands and r["price_czk"]:
+            key = min(cands, key=lambda k: abs((_avg(buckets[k]) or 0) - r["price_czk"]))
+            buckets[key].append(r)
+        else:
+            # no disposition bucket at this base (e.g. houses — they never have a
+            # X+kk) → group dispositionless items together; price clustering splits
+            # distinct units. Bucketing then handles singletons naturally.
+            buckets.setdefault(base(r) + ("",), []).append(r)
+    clusters = []
+    for items in buckets.values():
+        priced = sorted((i for i in items if i["price_czk"]), key=lambda i: i["price_czk"])
+        cur = []
+        for it in priced:
+            if cur and it["price_czk"] > cur[-1]["price_czk"] * 1.15:
+                clusters.append(cur); cur = []
+            cur.append(it)
+        if cur:
+            clusters.append(cur)
+        clusters += [[i] for i in items if not i["price_czk"]]   # priceless -> own card
+    return clusters + singles
+
+
 @app.get("/api/matches")
 def matches():
-    """Same property listed on multiple portals: grouped by category + obec +
-    area + disposition (so 2+1 and 3+kk of the same area don't merge). Listings
-    whose name carries no disposition (e.g. realingo addresses) attach to the
-    nearest-price same-area group. Heuristic — the per-portal price spread shown
-    in the UI reveals any mis-grouping."""
+    """Same property listed on multiple portals, with a per-portal price table.
+    Grouping via _cluster_groups; only cross-portal (>=2 source) clusters shown."""
     with db() as con:
         rows = [dict(r) for r in con.execute(
             "SELECT uid,source,category,name,usable_area,price_czk,price_m2,city,"
             "citypart,energy,image,url FROM listings WHERE active=1 "
             "AND usable_area IS NOT NULL AND city IS NOT NULL")]
-
-    base = lambda r: (r["category"], _norm(r["city"]), r["usable_area"])
-    groups, loose = {}, []
-    for r in rows:
-        d = _disp(r["name"])
-        if d:
-            groups.setdefault(base(r) + (d,), []).append(r)
-        else:
-            loose.append(r)
-
-    by_base = {}
-    for key, items in groups.items():
-        by_base.setdefault(key[:3], []).append(key)
-    for r in loose:
-        cands = by_base.get(base(r))
-        if cands and r["price_czk"]:
-            key = min(cands, key=lambda k: abs((_avg(groups[k]) or 0) - r["price_czk"]))
-            groups[key].append(r)
-        else:
-            groups.setdefault(base(r) + ("",), []).append(r)
-
     out = []
-    for items in groups.values():
-        # split a same-(cat,city,area,disp) bucket into price clusters: the same
-        # property sits within ~15% across portals; bigger jumps = distinct units.
-        priced = sorted((i for i in items if i["price_czk"]), key=lambda i: i["price_czk"])
-        cluster = []
-        for it in priced:
-            if cluster and it["price_czk"] > cluster[-1]["price_czk"] * 1.15:
-                out += _emit(cluster)
-                cluster = []
-            cluster.append(it)
-        out += _emit(cluster)
+    for cl in _cluster_groups(rows):
+        if len({i["source"] for i in cl}) < 2:
+            continue
+        cl = sorted(cl, key=lambda i: i["price_czk"] or 1 << 62)
+        prices = [i["price_czk"] for i in cl if i["price_czk"]]
+        out.append({
+            "category": cl[0]["category"], "area": cl[0]["usable_area"],
+            "city": cl[0]["city"], "citypart": cl[0]["citypart"],
+            "energy": next((i["energy"] for i in cl if i["energy"]), None),
+            "image": next((i["image"] for i in cl if i["image"]), None),
+            "sources": sorted({i["source"] for i in cl}),
+            "spread": (max(prices) - min(prices)) if len(prices) > 1 else 0,
+            "min_price": min(prices) if prices else None,
+            "listings": cl,
+        })
     out.sort(key=lambda g: (-len(g["sources"]), -(g["spread"] or 0)))
     return out
-
-
-def _emit(cluster):
-    if len({i["source"] for i in cluster}) < 2:          # cross-portal only
-        return []
-    prices = [i["price_czk"] for i in cluster]
-    return [{
-        "category": cluster[0]["category"], "area": cluster[0]["usable_area"],
-        "city": cluster[0]["city"], "citypart": cluster[0]["citypart"],
-        "energy": next((i["energy"] for i in cluster if i["energy"]), None),
-        "image": next((i["image"] for i in cluster if i["image"]), None),
-        "sources": sorted({i["source"] for i in cluster}),
-        "spread": max(prices) - min(prices),
-        "min_price": min(prices),
-        "listings": cluster,
-    }]
 
 
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
