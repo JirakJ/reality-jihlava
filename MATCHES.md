@@ -1,0 +1,45 @@
+# Matches — okres Jihlava (2026-06-28)
+
+Energy A/B · terrace · parking · 80–115 m² (ideal 95) · for sale.
+
+**8 listing(s).**
+
+### Prodej bytu 3+kk 91 m²
+- ? Kč · ? Kč/m² · 91 m² · třída A · byt · Luka nad Jihlavou / Luka nad Jihlavou
+- stav: Novostavba
+- https://www.sreality.cz/detail/prodej/byt/x/x/2430403148
+
+### Prodej bytu 3+kk 91 m²
+- ? Kč · ? Kč/m² · 91 m² · třída A · byt · Luka nad Jihlavou / Luka nad Jihlavou
+- stav: Novostavba
+- https://www.sreality.cz/detail/prodej/byt/x/x/3554476620
+
+### Prodej bytu 3+kk 100 m²
+- ? Kč · ? Kč/m² · 100 m² · třída A · byt · Luka nad Jihlavou / Luka nad Jihlavou
+- stav: Novostavba
+- https://www.sreality.cz/detail/prodej/byt/x/x/1923940940
+
+### Prodej bytu 3+kk 100 m²
+- ? Kč · ? Kč/m² · 100 m² · třída A · byt · Luka nad Jihlavou / Luka nad Jihlavou
+- stav: Novostavba
+- https://www.sreality.cz/detail/prodej/byt/x/x/2460811852
+
+### Prodej bytu 4+kk 102 m²
+- 8 999 000 Kč · 88 225 Kč/m² · 102 m² · třída B · byt · Jihlava / Jihlava
+- stav: Novostavba
+- https://www.sreality.cz/detail/prodej/byt/x/x/446911052
+
+### Prodej bytu 3+kk 103 m²
+- 6 793 717 Kč · 65 958 Kč/m² · 103 m² · třída A · byt · Luka nad Jihlavou / Luka nad Jihlavou
+- stav: Novostavba
+- https://www.sreality.cz/detail/prodej/byt/x/x/1675428428
+
+### Prodej bytu 3+kk 103 m²
+- 6 793 717 Kč · 65 958 Kč/m² · 103 m² · třída A · byt · Luka nad Jihlavou / Luka nad Jihlavou
+- stav: Novostavba
+- https://www.sreality.cz/detail/prodej/byt/x/x/4074570316
+
+### Prodej bytu 4+kk 87 m²
+- 7 719 000 Kč · 88 724 Kč/m² · 87 m² · třída A · byt · Jihlava / Horní Kosov
+- stav: Ve výstavbě
+- https://www.sreality.cz/detail/prodej/byt/x/x/1060578636

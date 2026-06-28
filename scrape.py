@@ -79,18 +79,18 @@ def init_db(con):
 
 def scrape_list(category_main):
     """Yield (hash_id, advert_name, locality, price_czk, usable_area_guess)."""
-    offset, limit = 0, 100
+    offset, limit = 0, 100   # sreality pages by offset; the `page` param is ignored
     while True:
         url = (f"{API}/search?category_main_cb={category_main}"
                f"&category_type_cb=1&locality_district_id={DISTRICT_JIHLAVA}"
-               f"&per_page={limit}&page={offset // limit + 1}")
+               f"&per_page={limit}&offset={offset}")
         data = get(url)
         results = data.get("results", [])
         for r in results:
             yield r
         total = data.get("pagination", {}).get("total", 0)
-        offset += limit
-        if offset >= total or not results:
+        offset += len(results)
+        if not results or offset >= total:
             break
         time.sleep(0.2)
 
