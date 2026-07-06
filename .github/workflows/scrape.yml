@@ -9,14 +9,11 @@ permissions:
 
 jobs:
   scrape:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, rpi]   # RPI self-hosted runner — no GHA minutes
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python scrape.py
-      - run: python report.py
+      - run: python3 scrape.py    # system python3.12 on the RPI; scrape/report are stdlib-only
+      - run: python3 report.py
       - name: commit data
         run: |
           git config user.name  "reality-bot"
