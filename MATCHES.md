@@ -1,4 +1,4 @@
-# Matches — okres Jihlava (2026-07-28)
+# Matches — okres Jihlava (2026-07-29)
 
 Energy A/B · terrace · parking · 80–115 m² (ideal 95) · for sale.
 
@@ -42,5 +42,5 @@ Energy A/B · terrace · parking · 80–115 m² (ideal 95) · for sale.
 ### Prodej bytu 4+kk 103 m²
 - 10 000 000 Kč · 97 087 Kč/m² · 103 m² · třída B · byt · Jihlava / Jihlava · _sreality_
 - stav: Velmi dobrý
-- **cena: ↑ 8 999 000 → 10 000 000 Kč (+11.1%, 10 obs)**
+- **cena: ↑ 8 999 000 → 10 000 000 Kč (+11.1%, 11 obs)**
 - https://www.sreality.cz/detail/prodej/byt/4+kk/jihlava-jihlava/446911052
