@@ -1,4 +1,4 @@
-# Matches — okres Jihlava (2026-09-13)
+# Matches — okres Jihlava (2026-09-15)
 
 Energy A/B · terrace · parking · 80–115 m² (ideal 95) · for sale.
 
