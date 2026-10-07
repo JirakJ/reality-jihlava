@@ -1,4 +1,4 @@
-# Matches — okres Jihlava (2026-10-06)
+# Matches — okres Jihlava (2026-10-07)
 
 Energy A/B · terrace · parking · 80–115 m² (ideal 95) · for sale.
 
@@ -35,7 +35,7 @@ Energy A/B · terrace · parking · 80–115 m² (ideal 95) · for sale.
 - https://www.sreality.cz/detail/prodej/byt/3+kk/luka-nad-jihlavou-luka-nad-jihlavou/4074570316
 
 ### Prodej bytu 4+kk 103 m²
-- 10 000 000 Kč · 97 087 Kč/m² · 103 m² · třída B · byt · Jihlava / Jihlava · _sreality_
+- 9 999 000 Kč · 97 077 Kč/m² · 103 m² · třída B · byt · Jihlava / Jihlava · _sreality_
 - stav: Velmi dobrý
-- **cena: ↑ 8 999 000 → 10 000 000 Kč (+11.1%, 71 obs)**
+- **cena: ↑ 8 999 000 → 9 999 000 Kč (+11.1%, 72 obs)**
 - https://www.sreality.cz/detail/prodej/byt/4+kk/jihlava-jihlava/446911052
