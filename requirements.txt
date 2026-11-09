@@ -3,4 +3,5 @@ uvicorn[standard]>=0.29
 # transitive deps pinned to safe floors (osv resolves loose pins to the lowest
 # satisfying version, which would be vulnerable):
 h11>=0.16.0      # GHSA-vqfr-h8mv-ghfj — request smuggling (CRITICAL)
-idna>=3.10       # PYSEC-2026-215 / GHSA-65pc-fj4g-8rjx
+idna>=3.18       # PYSEC-2026-215 + successors
+anyio>=4.15.1
