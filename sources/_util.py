@@ -1,5 +1,6 @@
 """Shared helpers for source modules. Stdlib only."""
 import json, re, time, urllib.request, urllib.error
+from http.client import HTTPException
 
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
@@ -16,7 +17,11 @@ def http(url, *, data=None, headers=None, timeout=30, retries=3, backoff=1.5):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return r.read().decode("utf-8", "replace")
-        except (ConnectionResetError, urllib.error.URLError, TimeoutError):
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or attempt == retries - 1:    # 4xx will not get better
+                raise
+            time.sleep(backoff * (attempt + 1))
+        except (OSError, HTTPException):    # resets, timeouts, truncated bodies
             if attempt == retries - 1:
                 raise
             time.sleep(backoff * (attempt + 1))   # idnes resets intermittently; back off
