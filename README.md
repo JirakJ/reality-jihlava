@@ -1,11 +1,13 @@
 # reality-jihlava
 
+**Live dashboard: <https://jirakj.github.io/reality-jihlava/>** — refreshed every 6 hours.
+
 Scrapes Czech real-estate portals for flats & houses **for sale in/around okres
 Jihlava**, tracks each unique property's **price development** over time, and
 surfaces the ones matching a brief: **energy class A/B, terrace, parking, ~95 m²**.
 
-Scraper is stdlib Python only — `urllib` + `sqlite3`, no dependencies. (The web
-dashboard adds FastAPI; see below.)
+Everything is stdlib Python only — `urllib` + `sqlite3`, no dependencies. The
+dashboard is a static page (vanilla JS) published on GitHub Pages.
 
 ## Sources (`sources/`)
 
@@ -28,7 +30,7 @@ Notes:
   level. idnes/realingo expose them on detail pages only — not fetched (keeps the
   crawl fast/cron-friendly), so those listings won't appear in the strict A/B +
   terrace + parking filter. They still feed coverage, images, and price history.
-- **Cross-portal matching** (`/api/matches`, "⇄ Shody portálů" in the UI): the
+- **Cross-portal matching** ("⇄ Shody portálů" in the UI): the
   same property listed on several portals is grouped and shown with a
   price-per-portal table. Heuristic key = category + obec + area + disposition,
   then split into ±15 % price clusters (the same flat sits within ~15 % across
@@ -40,12 +42,11 @@ Notes:
 ## Run
 
 ```bash
-python scrape.py     # fetch market -> data.db (+ price_history)
-python report.py     # write MATCHES.md from your filters
+python3 scrape.py     # fetch market -> data.db (+ price_history)
+python3 report.py     # write MATCHES.md from your filters
 
-# visual dashboard (FastAPI, http://127.0.0.1:8000):
-python -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python web/app.py
+# visual dashboard (http://127.0.0.1:8000):
+python3 build_site.py && python3 -m http.server -d _site
 ```
 
 Tune the size window: `AREA_MIN=85 AREA_MAX=105 python report.py`.
@@ -53,34 +54,38 @@ Tune the size window: `AREA_MIN=85 AREA_MAX=105 python report.py`.
 ## How it works
 
 - **scrape.py** pulls the whole Jihlava for-sale market (flats + houses) from
-  sreality's JSON API. The *whole* market is stored, not just matches, so price
-  trends stay meaningful. Each listing is enriched once via the detail endpoint
+  every source. The *whole* market is stored, not just matches, so price
+  trends stay meaningful. sreality listings are enriched once via the detail endpoint
   for energy class / terrace / parking / condition. A daily price snapshot goes
   into `price_history`; listings that vanish are marked `active=0` (sold/withdrawn).
 - **report.py** queries the matches (energy A/B · terrace · parking · 80–115 m²,
   ranked by closeness to 95 m² then price/m²) and writes `MATCHES.md` with each
   property's price move (`↓ 5 900 000 → 5 600 000 Kč (-5.1%)`).
-- **GitHub Action** runs daily and commits `data.db` + `MATCHES.md` back, so the
-  price history accumulates without a server.
+- **build_site.py** exports the active listings and their price history into
+  `_site/data.json` next to the static page from `web/static/`.
+- **GitHub Action** (`.github/workflows/scrape.yml`) runs every 6 hours: scrapes,
+  commits `data.db` + `MATCHES.md` back, and deploys `_site/` to GitHub Pages, so
+  the price history accumulates without a server. A push that touches the
+  dashboard code redeploys without scraping.
 
-## Web dashboard (`web/`)
+## Web dashboard (`web/static/`)
 
-Standalone read-only viewer over `data.db`: photo cards, live filters (type,
-energy, area, terrace, parking), and a per-listing **price-development chart**.
-Dark UI, vanilla JS + Chart.js, FastAPI backend.
+Read-only static viewer: photo cards, live filters (type, energy, area, terrace,
+parking), cross-portal grouping, and a per-listing **price-development chart**.
+Dark UI, vanilla JS + Chart.js. All filtering, sorting and grouping runs in the
+browser (`logic.js`) over one `data.json` snapshot.
 
-Security: read-only DB handle (`mode=ro`), every query parameterized, all inputs
-validated, strict CSP + security headers, same-origin only, bound to
-`127.0.0.1`. No auth — it's a localhost personal tool; put a proxy + auth in
-front before exposing it.
+Security: no backend. Scraped strings are escaped before they reach the DOM,
+links and images are limited to `http(s)`, a strict CSP (meta tag) pins script
+and image hosts, and Chart.js is loaded with a subresource-integrity hash. The
+page is `noindex`.
 
 ## Data model (`data.db`)
 
-- `listings` — one row per unique property (`hash_id` PK), current state.
-- `price_history` — `(hash_id, seen_on, price_czk)`, append-only.
+- `listings` — one row per portal listing (`uid = "source:ext_id"` PK), current state.
+- `price_history` — `(uid, seen_on, price_czk)`, one price per listing per day.
 
 ## Scope / not done
 
-- One source (sreality). Add `bezrealitky.cz` as a second scraper if coverage is thin.
 - "Good location" is left to you — the report shows city/citypart; sreality also
   exposes POI distances (school/transport/shop) per listing if you want to rank on them.

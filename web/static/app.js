@@ -2,10 +2,14 @@
 const $ = (s) => document.querySelector(s);
 const fmt = (n) => n ? n.toLocaleString("cs-CZ") : null;
 
-async function json(url) {
-  const r = await fetch(url, { headers: { Accept: "application/json" } });
+const L = window.RealityLogic;
+
+// One static snapshot written by build_site.py; all filtering runs in the browser.
+let DATA = { generated_at: null, listings: [] };
+async function loadData() {
+  const r = await fetch("data.json", { headers: { Accept: "application/json" }, cache: "no-cache" });
   if (!r.ok) throw new Error(r.status);
-  return r.json();
+  DATA = await r.json();
 }
 
 function energyCodes() {
@@ -22,21 +26,20 @@ function sources() {
   return [...document.querySelectorAll("#f-source input:checked")].map((c) => c.value);
 }
 
-function query() {
-  const p = new URLSearchParams();
-  const cat = $("#f-category").value;
-  if (cat) p.set("category", cat);
-  const en = energyCodes();
-  if (en.length && en.length < 7) p.set("energy", en.join(","));
-  const src = sources();
-  if (src.length && src.length < 4) p.set("source", src.join(","));
-  p.set("area_min", $("#f-amin").value || 0);
-  p.set("area_max", $("#f-amax").value || 10000);
-  if ($("#f-terrace").checked) p.set("terrace", 1);
-  if ($("#f-parking").checked) p.set("parking", 1);
-  if ($("#f-price").checked) p.set("has_price", 1);
-  p.set("sort", $("#f-sort").value);
-  return p.toString();
+function filters() {
+  const en = energyCodes(), src = sources();
+  return {
+    category: $("#f-category").value,
+    // all boxes ticked = no filter, so listings without an energy class still show
+    energy: en.length < 7 ? en : [],
+    source: src.length < 4 ? src : [],
+    areaMin: Number($("#f-amin").value) || 0,
+    areaMax: Number($("#f-amax").value) || 10000,
+    terrace: $("#f-terrace").checked,
+    parking: $("#f-parking").checked,
+    hasPrice: $("#f-price").checked,
+    sort: $("#f-sort").value,
+  };
 }
 
 function card(l) {
@@ -73,7 +76,7 @@ function card(l) {
       </div>
       ${offers}
     </div>`;
-  const open = () => showHistory(l.uid);
+  const open = () => showHistory(l);
   el.addEventListener("click", open);
   el.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
   return el;
@@ -109,45 +112,33 @@ function matchCard(g) {
   return el;
 }
 
-async function loadMatches() {
-  $("#f-matches").classList.add("on");
+function render(items, make, countText, emptyText) {
   const grid = $("#grid");
-  grid.innerHTML = `<div class="empty">Hledám shody napříč portály…</div>`;
-  try {
-    const g = await json("/api/matches");
-    $("#count").textContent = `${g.length} nemovitostí na ≥2 portálech`;
-    grid.innerHTML = "";
-    if (!g.length) { grid.innerHTML = `<div class="empty">Žádné shody napříč portály.</div>`; return; }
-    const frag = document.createDocumentFragment();
-    g.forEach((x) => frag.appendChild(matchCard(x)));
-    grid.appendChild(frag);
-  } catch (e) {
-    grid.innerHTML = `<div class="empty">Chyba načítání (${e.message}).</div>`;
-  }
+  $("#count").textContent = countText;
+  grid.innerHTML = "";
+  if (!items.length) { grid.innerHTML = `<div class="empty">${emptyText}</div>`; return; }
+  const frag = document.createDocumentFragment();
+  items.forEach((x) => frag.appendChild(make(x)));
+  grid.appendChild(frag);
 }
 
-async function load() {
+function loadMatches() {
+  $("#f-matches").classList.add("on");
+  const g = L.matches(DATA.listings);
+  render(g, matchCard, `${g.length} nemovitostí na ≥2 portálech`, "Žádné shody napříč portály.");
+}
+
+function load() {
   $("#f-matches").classList.remove("on");
-  const grid = $("#grid");
-  grid.innerHTML = `<div class="empty">Načítám…</div>`;
-  try {
-    const rows = await json("/api/listings?" + query());
-    $("#count").textContent = `${rows.length} nemovitostí`;
-    grid.innerHTML = "";
-    if (!rows.length) { grid.innerHTML = `<div class="empty">Žádná nemovitost neodpovídá filtru.</div>`; return; }
-    const frag = document.createDocumentFragment();
-    rows.forEach((l) => frag.appendChild(card(l)));
-    grid.appendChild(frag);
-  } catch (e) {
-    grid.innerHTML = `<div class="empty">Chyba načítání (${e.message}).</div>`;
-  }
+  const rows = L.filterListings(DATA.listings, filters());
+  render(rows, card, `${rows.length} nemovitostí`, "Žádná nemovitost neodpovídá filtru.");
 }
 
 let chart;
-async function showHistory(uid) {
-  const d = await json(`/api/listings/${encodeURIComponent(uid)}/history`);
-  $("#modal-title").textContent = d.name;
-  $("#modal-link").href = /^https?:\/\//.test(d.url || "") ? d.url : "#";  // no javascript: URLs
+function showHistory(l) {
+  const d = { points: L.expandHistory(l.h) };
+  $("#modal-title").textContent = l.name;
+  $("#modal-link").href = /^https?:\/\//.test(l.url || "") ? l.url : "#";  // no javascript: URLs
   $("#modal").hidden = false;
   const ctx = $("#chart");
   if (chart) chart.destroy();
@@ -159,7 +150,7 @@ async function showHistory(uid) {
         label: "Cena (Kč)",
         data: d.points.map((p) => p.price),
         borderColor: "#34e2a8", backgroundColor: "rgba(52,226,168,.15)",
-        fill: true, tension: .25, pointRadius: 3,
+        fill: true, stepped: true, pointRadius: d.points.length > 60 ? 0 : 3,
       }],
     },
     options: {
@@ -186,13 +177,22 @@ function preset() {
 
 async function init() {
   try {
-    const s = await json("/api/stats");
-    $("#stats").innerHTML =
-      `<div><b>${s.total}</b><span>nabídek</span></div>` +
-      `<div><b>${s.byty}</b><span>bytů</span></div>` +
-      `<div><b>${s.domy}</b><span>domů</span></div>` +
-      `<div><b>${s.ab}</b><span>třída A/B</span></div>`;
-  } catch { /* stats are decorative */ }
+    await loadData();
+  } catch (e) {
+    $("#grid").innerHTML = `<div class="empty">Chyba načítání dat (${esc(e.message)}).</div>`;
+    return;
+  }
+  const s = L.stats(DATA.listings);
+  $("#stats").innerHTML =
+    `<div><b>${s.total}</b><span>nabídek</span></div>` +
+    `<div><b>${s.byty}</b><span>bytů</span></div>` +
+    `<div><b>${s.domy}</b><span>domů</span></div>` +
+    `<div><b>${s.ab}</b><span>třída A/B</span></div>`;
+  const at = new Date(DATA.generated_at || NaN);
+  if (!isNaN(at)) {
+    $("#updated").textContent = "okres Jihlava · aktualizováno " +
+      at.toLocaleString("cs-CZ", { dateStyle: "medium", timeStyle: "short" });
+  }
   document.querySelectorAll(".filters input, .filters select").forEach((el) =>
     el.addEventListener("change", load));
   $("#f-preset").addEventListener("click", preset);
