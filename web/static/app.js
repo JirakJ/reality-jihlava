@@ -188,7 +188,7 @@ async function init() {
     `<div><b>${s.byty}</b><span>bytů</span></div>` +
     `<div><b>${s.domy}</b><span>domů</span></div>` +
     `<div><b>${s.ab}</b><span>třída A/B</span></div>`;
-  const at = new Date(DATA.generated_at);
+  const at = new Date(DATA.generated_at || NaN);
   if (!isNaN(at)) {
     $("#updated").textContent = "okres Jihlava · aktualizováno " +
       at.toLocaleString("cs-CZ", { dateStyle: "medium", timeStyle: "short" });

@@ -19,6 +19,10 @@ OUT = ROOT / "_site"
 COLS = ("uid", "source", "category", "name", "usable_area", "price_czk", "price_m2",
         "city", "citypart", "energy", "terrace", "parking", "condition", "image",
         "url", "first_seen")
+LISTINGS_SQL = (
+    "SELECT uid, source, category, name, usable_area, price_czk, price_m2, city, "
+    "citypart, energy, terrace, parking, condition, image, url, first_seen "
+    "FROM listings WHERE active = 1 ORDER BY rowid")   # column order = COLS
 
 
 def change_points(points):
@@ -41,8 +45,7 @@ def export(con):
             "ORDER BY h.uid, h.seen_on"):
         history.setdefault(uid, []).append((day, price))
     listings = []
-    for row in con.execute(
-            f"SELECT {','.join(COLS)} FROM listings WHERE active = 1 ORDER BY rowid"):
+    for row in con.execute(LISTINGS_SQL):
         item = dict(zip(COLS, row))
         item["h"] = change_points(history.get(item["uid"], []))
         listings.append(item)
