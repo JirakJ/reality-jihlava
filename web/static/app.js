@@ -51,7 +51,7 @@ function card(l) {
     : `<div class="price none">cena na vyžádání</div>`;
   const img = safeImg(l.image);
   const thumb = img
-    ? `<img loading="lazy" alt="" src="${esc(img)}">`
+    ? `<img loading="lazy" decoding="async" alt="" src="${esc(img)}">`
     : `<div class="ph">⌂</div>`;
   const loc = [l.city, l.citypart].filter(Boolean).map(esc).join(" · ");
   const multi = l.n_portals > 1;
@@ -95,7 +95,7 @@ function priceRow(l) {
 function matchCard(g) {
   const el = document.createElement("article");
   el.className = "card match";
-  const img = safeImg(g.image) ? `<img loading="lazy" alt="" src="${esc(g.image)}">` : `<div class="ph">⌂</div>`;
+  const img = safeImg(g.image) ? `<img loading="lazy" decoding="async" alt="" src="${esc(g.image)}">` : `<div class="ph">⌂</div>`;
   const loc = [g.city, g.citypart].filter(Boolean).map(esc).join(" · ");
   el.innerHTML = `
     <div class="thumb">${img}
@@ -112,14 +112,36 @@ function matchCard(g) {
   return el;
 }
 
+// Cards are built a batch at a time as the user scrolls: a sentinel after the
+// last card asks for the next batch shortly before it comes into view.
+const BATCH = 48;
+let pending = null;
+const sentinel = document.createElement("div");
+sentinel.className = "sentinel";
+const more = new IntersectionObserver((entries) => {
+  if (entries.some((e) => e.isIntersecting)) renderBatch();
+}, { rootMargin: "1200px" });
+
+function renderBatch() {
+  more.unobserve(sentinel);
+  sentinel.remove();
+  if (!pending) return;
+  const frag = document.createDocumentFragment();
+  pending.items.splice(0, BATCH).forEach((x) => frag.appendChild(pending.make(x)));
+  $("#grid").appendChild(frag);
+  if (!pending.items.length) { pending = null; return; }
+  $("#grid").appendChild(sentinel);
+  more.observe(sentinel);     // re-observing fires again if it is still in view
+}
+
 function render(items, make, countText, emptyText) {
   const grid = $("#grid");
   $("#count").textContent = countText;
   grid.innerHTML = "";
+  pending = null;
   if (!items.length) { grid.innerHTML = `<div class="empty">${emptyText}</div>`; return; }
-  const frag = document.createDocumentFragment();
-  items.forEach((x) => frag.appendChild(make(x)));
-  grid.appendChild(frag);
+  pending = { items: items.slice(), make };
+  renderBatch();
 }
 
 function loadMatches() {
@@ -134,12 +156,31 @@ function load() {
   render(rows, card, `${rows.length} nemovitostí`, "Žádná nemovitost neodpovídá filtru.");
 }
 
-let chart;
-function showHistory(l) {
+// Chart.js is only needed for the price chart, so it is fetched on first use
+// (pinned version + subresource-integrity hash).
+let chartLib;
+function loadChart() {
+  chartLib = chartLib || new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js";
+    s.integrity = "sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4";
+    s.crossOrigin = "anonymous";
+    s.onload = resolve;
+    s.onerror = () => { chartLib = null; reject(new Error("chart.js")); };   // retry next time
+    document.head.appendChild(s);
+  });
+  return chartLib;
+}
+
+let chart, shown;
+async function showHistory(l) {
   const d = { points: L.expandHistory(l.h) };
   $("#modal-title").textContent = l.name;
   $("#modal-link").href = /^https?:\/\//.test(l.url || "") ? l.url : "#";  // no javascript: URLs
   $("#modal").hidden = false;
+  shown = l.uid;
+  try { await loadChart(); } catch { return; }   // the modal still offers the listing link
+  if (shown !== l.uid) return;                   // closed or switched meanwhile
   const ctx = $("#chart");
   if (chart) chart.destroy();
   chart = new Chart(ctx, {
@@ -163,7 +204,7 @@ function showHistory(l) {
   });
 }
 
-function closeModal() { $("#modal").hidden = true; if (chart) { chart.destroy(); chart = null; } }
+function closeModal() { shown = null; $("#modal").hidden = true; if (chart) { chart.destroy(); chart = null; } }
 
 function preset() {
   $("#f-category").value = "";

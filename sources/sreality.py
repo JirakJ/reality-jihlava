@@ -55,6 +55,10 @@ def _energy(detail):
     return m.group(1) if m else None
 
 
+class _Skip(Exception):
+    """Detail call not needed for this listing."""
+
+
 def _list(cat):
     offset, limit = 0, 100
     while True:
@@ -70,7 +74,9 @@ def _list(cat):
         time.sleep(0.2)
 
 
-def fetch():
+def fetch(fresh=()):
+    """`fresh` = ext_ids already enriched today: their detail call is skipped and
+    the detail-only fields stay None, so scrape.py keeps the stored values."""
     for cat_cb, cat in CATS.items():
         for r in _list(cat_cb):
             hid = r["hash_id"]
@@ -78,7 +84,10 @@ def fetch():
             loc = r.get("locality", {})
             energy = terrace = parking = condition = None
             area = None
+            known = str(hid) in fresh
             try:
+                if known:
+                    raise _Skip
                 d = get_json(f"{API}/{hid}").get("result", {})
                 energy = _energy(d)
                 terrace = 1 if (d.get("terrace") or d.get("terrace_area")) else 0
@@ -87,11 +96,11 @@ def fetch():
                 condition = _cb_name(d.get("building_condition"))
                 area = d.get("usable_area") or d.get("floor_area")
                 time.sleep(PACE)
-            except urllib.error.HTTPError:
+            except (urllib.error.HTTPError, _Skip):
                 pass
             yield listing(
                 source="sreality", ext_id=str(hid), category=cat,
-                name=name, usable_area=area or area_from_name(name),
+                name=name, usable_area=None if known else area or area_from_name(name),
                 price_czk=int(r.get("price_czk") or 0) or None,
                 city=loc.get("city"), citypart=loc.get("citypart"),
                 energy=energy, terrace=terrace, parking=parking, condition=condition,

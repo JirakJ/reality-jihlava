@@ -138,3 +138,4 @@ fieldset.energy label { flex-direction: row; align-items: center; gap: .25rem; f
 .modal-card .close { position: absolute; top: .7rem; right: .9rem; background: none; border: 0; color: var(--muted); font-size: 1.6rem; cursor: pointer; line-height: 1; }
 .modal-card a { color: var(--accent); font-size: .85rem; text-decoration: none; display: inline-block; margin-top: .8rem; }
 .empty { color: var(--muted); padding: 3rem; text-align: center; grid-column: 1/-1; }
+.sentinel { grid-column: 1/-1; height: 1px; }

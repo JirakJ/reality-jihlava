@@ -6,8 +6,9 @@ common listing dict; this orchestrator upserts into SQLite keyed by
 uid = "source:ext_id", records a daily price snapshot per listing, and marks a
 source's unseen listings inactive (sold/withdrawn).
 
-ponytail: no cross-source dedup yet — the same flat can appear from two portals
-(shown with a source badge). Add fuzzy dedup if the noise becomes a problem.
+Runs several times a day: prices are refreshed on every run, while per-listing
+detail calls (sreality) happen once a day. A source that fails mid-crawl keeps
+its listings active — only a complete crawl may mark the unseen ones as gone.
 """
 import sqlite3
 from datetime import date, datetime, timezone
@@ -73,16 +74,21 @@ def main():
     for name, fetch in SOURCES.items():
         seen, new, upd, changes = set(), 0, 0, 0
         err = None
+        # enriched earlier today -> the source may skip its per-listing detail call
+        fresh = {r[0] for r in con.execute(
+            "SELECT ext_id FROM listings WHERE source=? AND last_seen=? "
+            "AND terrace IS NOT NULL", (name, today))}
         try:
-            for l in fetch():
+            for l in fetch(fresh):
                 uid = f"{l['source']}:{l['ext_id']}"
                 if uid in seen:
                     continue
                 seen.add(uid)
                 price = l["price_czk"]
-                area = l["usable_area"]
+                row = con.execute("SELECT price_czk, usable_area FROM listings WHERE uid=?",
+                                  (uid,)).fetchone()
+                area = l["usable_area"] or (row[1] if row else None)
                 pm2 = int(price / area) if price and area else None
-                row = con.execute("SELECT price_czk FROM listings WHERE uid=?", (uid,)).fetchone()
                 if row is None:
                     con.execute(INSERT, (
                         uid, l["source"], l["ext_id"], l["category"], l["name"], area,
@@ -102,8 +108,8 @@ def main():
                                 "VALUES(?,?,?)", (uid, today, price))
         except Exception as e:                       # one source failing must not kill the rest
             err = repr(e)
-        if seen:
-            # mark this source's unseen listings as gone
+        if seen and not err:
+            # complete crawl -> mark this source's unseen listings as gone
             con.execute(  # nosemgrep: sqlalchemy-execute-raw-query — only `?` placeholders, values bound
                 f"UPDATE listings SET active=0 WHERE source=? AND active=1 AND "
                 f"uid NOT IN ({','.join('?'*len(seen))})", (name, *seen))
@@ -116,6 +122,8 @@ def main():
     for name, new, upd, ch, s, err in report:
         line = f"  {name:12} new={new:4} upd={upd:4} dprice={ch:3} seen={s:4}"
         print(line + (f"  ERROR={err}" if err else ""))
+        if err:     # shows up as an annotation on the GitHub Actions run
+            print(f"::warning title=scrape {name}::incomplete crawl, listings kept active: {err}")
 
 
 if __name__ == "__main__":

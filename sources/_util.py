@@ -4,7 +4,7 @@ import json, re, time, urllib.request, urllib.error
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
 
-def http(url, *, data=None, headers=None, timeout=30, retries=3):
+def http(url, *, data=None, headers=None, timeout=30, retries=3, backoff=1.5):
     # Accept-Language + Connection:close make picky CDNs (idnes) stop resetting.
     h = {"User-Agent": UA, "Accept": "text/html,application/xhtml+xml,application/json",
          "Accept-Language": "cs,en;q=0.8", "Connection": "close"}
@@ -19,7 +19,7 @@ def http(url, *, data=None, headers=None, timeout=30, retries=3):
         except (ConnectionResetError, urllib.error.URLError, TimeoutError):
             if attempt == retries - 1:
                 raise
-            time.sleep(1.5 * (attempt + 1))   # idnes resets intermittently; back off
+            time.sleep(backoff * (attempt + 1))   # idnes resets intermittently; back off
 
 
 def get_json(url, **kw):

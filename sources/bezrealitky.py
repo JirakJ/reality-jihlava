@@ -16,7 +16,7 @@ id uri title price surface penb terraceSurface parking garage estateType
 city(locale:CS) cityDistrict(locale:CS) mainImage{url(filter:RECORD_MAIN)}}}}"""
 
 
-def fetch():
+def fetch(fresh=()):
     offset = 0
     while True:
         d = post_json(URL, {"query": QUERY, "variables": {"p": [REGION], "o": offset}},
