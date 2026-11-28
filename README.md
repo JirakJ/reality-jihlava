@@ -58,6 +58,10 @@ Tune the size window: `AREA_MIN=85 AREA_MAX=105 python report.py`.
   trends stay meaningful. sreality listings are enriched once via the detail endpoint
   for energy class / terrace / parking / condition. A daily price snapshot goes
   into `price_history`; listings that vanish are marked `active=0` (sold/withdrawn).
+  Runs several times a day: prices refresh on every run, the per-listing detail
+  calls happen once a day. A source that fails mid-crawl (idnes resets
+  connections under load) keeps its listings active and raises a warning on the
+  run — only a complete crawl may mark unseen listings as gone.
 - **report.py** queries the matches (energy A/B · terrace · parking · 80–115 m²,
   ranked by closeness to 95 m² then price/m²) and writes `MATCHES.md` with each
   property's price move (`↓ 5 900 000 → 5 600 000 Kč (-5.1%)`).

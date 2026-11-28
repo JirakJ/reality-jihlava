@@ -19,10 +19,11 @@ jobs:
     # Self-hosted runner in a public repo: this workflow must never get a
     # pull_request trigger, and fork PRs need approval (repo Actions settings).
     runs-on: [self-hosted, rpi]
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: scrape     # system python3 on the runner; everything is stdlib-only
         if: github.event_name != 'push'
         run: |
@@ -38,13 +39,14 @@ jobs:
           git pull --rebase origin main   # main may have moved during the scrape
           git push
       - run: python3 build_site.py
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
   deploy:
     needs: update
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write
@@ -53,4 +55,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

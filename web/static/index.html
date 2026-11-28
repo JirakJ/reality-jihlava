@@ -10,7 +10,6 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: https://*.sdn.cz https://api.bezrealitky.cz https://*.1gr.cz https://www.realingo.cz; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Reality Jihlava</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="preconnect" href="https://cdn.jsdelivr.net">
 </head>
 <body>
   <header>
@@ -56,6 +55,7 @@
     <label class="chk"><input id="f-terrace" type="checkbox"> Terasa</label>
     <label class="chk"><input id="f-parking" type="checkbox"> Parkování</label>
     <label class="chk"><input id="f-price" type="checkbox"> Jen s cenou</label>
+    <label class="chk"><input id="f-drop" type="checkbox"> Jen zlevněné</label>
     <label>Řazení
       <select id="f-sort">
         <option value="best">nejblíž 95 m²</option>
@@ -64,6 +64,7 @@
         <option value="pm2">Kč/m² ↑</option>
         <option value="area">plocha ↓</option>
         <option value="newest">nejnovější</option>
+        <option value="drop">největší sleva</option>
       </select>
     </label>
     <button id="f-preset" type="button" class="preset">★ Můj výběr</button>
@@ -82,10 +83,7 @@
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
-          integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4"
-          crossorigin="anonymous"></script>
-  <script src="logic.js"></script>
-  <script src="app.js"></script>
+  <script src="logic.js" defer></script>
+  <script src="app.js" defer></script>
 </body>
 </html>

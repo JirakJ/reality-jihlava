@@ -1,4 +1,5 @@
-"""Source registry. Each module exposes fetch() -> iterator of listing dicts."""
+"""Source registry. Each module exposes fetch(fresh) -> iterator of listing dicts;
+`fresh` is the set of ext_ids already fully refreshed today (see scrape.py)."""
 from . import sreality, bezrealitky, idnes, realingo
 
 SOURCES = {

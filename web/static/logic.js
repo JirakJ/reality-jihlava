@@ -69,6 +69,20 @@
     return clusters.concat(singles);
   }
 
+  // Price move since the listing was first seen, from its change-point history:
+  // {first, last, diff, pct, since (first seen), changed (day of the last move)};
+  // null when the price never moved or is unknown.
+  function priceChange(l) {
+    const h = l.h || [];
+    if (h.length < 2) return null;
+    const first = h[0][1], last = h[h.length - 1][1];
+    if (!first || !last || first === last) return null;
+    let changed = h[0][0];
+    for (let i = 1; i < h.length; i++) if (h[i][1] !== h[i - 1][1]) changed = h[i][0];
+    return { first, last, diff: last - first, pct: (last - first) / first * 100, since: h[0][0], changed };
+  }
+  const movePct = (r) => { const c = priceChange(r); return c ? c.pct : 0; };
+
   // Comparators mirror SQLite ordering: NULLs first ascending, last descending.
   const cmp = (a, b) => (a == null ? (b == null ? 0 : -1) : b == null ? 1 : a < b ? -1 : a > b ? 1 : 0);
   const asc = (f) => (a, b) => cmp(f(a), f(b));
@@ -81,11 +95,13 @@
     area: desc((r) => r.usable_area),
     pm2: asc((r) => r.price_m2),
     newest: desc((r) => r.first_seen),
+    drop: chain(asc(movePct), asc((r) => r.price_m2)),   // biggest discount first
   };
 
   const byPrice = (a, b) => (a.price_czk || Infinity) - (b.price_czk || Infinity);
 
-  // f: {category, energy[], source[], areaMin, areaMax, terrace, parking, hasPrice, sort}
+  // f: {category, energy[], source[], areaMin, areaMax, terrace, parking, hasPrice,
+  //     discounted, sort}
   // Returns one card per property; cross-portal duplicates are collapsed onto
   // the first listing in sort order, which carries every portal's offer.
   function filterListings(all, f, limit = 400) {
@@ -98,7 +114,8 @@
       (!energy || energy.has(r.energy)) &&
       (!f.terrace || r.terrace === 1) &&
       (!f.parking || r.parking === 1) &&
-      (!f.hasPrice || r.price_czk > 0));
+      (!f.hasPrice || r.price_czk > 0) &&
+      (!f.discounted || movePct(r) < 0));
     rows.sort(SORTS[f.sort] || SORTS.best);
 
     const gid = new Map();
@@ -149,6 +166,8 @@
       byty: n((r) => r.category === "byt"),
       domy: n((r) => r.category === "dum"),
       ab: n((r) => r.energy === "A" || r.energy === "B"),
+      down: n((r) => movePct(r) < 0),
+      up: n((r) => movePct(r) > 0),
     };
   }
 
@@ -166,5 +185,5 @@
     return out;
   }
 
-  root.RealityLogic = { clusterGroups, filterListings, matches, stats, expandHistory };
+  root.RealityLogic = { clusterGroups, filterListings, matches, stats, expandHistory, priceChange };
 })(typeof globalThis !== "undefined" ? globalThis : this);

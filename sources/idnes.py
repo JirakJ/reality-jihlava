@@ -3,11 +3,13 @@
 List page has price/area/locality/image but NOT energy/terrace/parking (those
 are detail-page only — skipped to keep the crawl fast). Images hotlink freely.
 """
-import html, re
+import html, re, time
 from ._util import http, area_from_name, to_int_price, listing
 
 BASES = {"byt": "https://reality.idnes.cz/s/prodej/byty/okres-jihlava/",
          "dum": "https://reality.idnes.cz/s/prodej/domy/okres-jihlava/"}
+
+PACE = 1.0      # seconds between list pages; faster paging gets connections reset
 
 RE_ARTICLE = re.compile(r"<article>.*?</article>", re.S)
 RE_URL = re.compile(r'href="(https://reality\.idnes\.cz/detail/[^"]+)"')
@@ -38,7 +40,7 @@ def _town(loc):
 
 def _page(cat, url):
     out = []
-    htmltext = http(url)
+    htmltext = http(url, retries=5, backoff=3)   # resets under load; wait it out
     for block in RE_ARTICLE.findall(htmltext):
         m = RE_URL.search(block)
         if not m:                       # ad block, no detail link
@@ -60,15 +62,15 @@ def _page(cat, url):
     return out, has_next
 
 
-def fetch():
+def fetch(fresh=()):
+    # A failed page raises instead of ending the crawl early: scrape.py keeps the
+    # rows yielded so far but must not treat the rest of the source as withdrawn.
     for cat, base in BASES.items():
-        page = 1
-        while page <= 20:               # ponytail: hard cap, okres has ~4-5 pages
-            try:
-                rows, has_next = _page(cat, f"{base}?page={page}")
-            except Exception:           # idnes resets under load — keep what we got
-                break
+        for page in range(1, 21):       # hard cap, okres has ~5-6 pages
+            rows, has_next = _page(cat, f"{base}?page={page}")
+            if page == 1 and not rows:
+                raise RuntimeError(f"idnes: no listings on the first page ({cat})")
             yield from rows
             if not rows or not has_next:
                 break
-            page += 1
+            time.sleep(PACE)

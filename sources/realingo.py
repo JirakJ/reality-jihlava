@@ -17,8 +17,8 @@ RE_NEXT = re.compile(r'__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
 
 def _page(cat, url):
     m = RE_NEXT.search(http(url))
-    if not m:
-        return []
+    if not m:       # blocked / layout change — fail loudly, don't look like "no listings"
+        raise RuntimeError(f"realingo: no __NEXT_DATA__ on {url}")
     data = json.loads(m.group(1))
     rows = (data.get("props", {}).get("pageProps", {}).get("store", {})
             .get("offer", {}).get("list", {}).get("data", [])) or []
@@ -40,7 +40,7 @@ def _page(cat, url):
     return out
 
 
-def fetch():
+def fetch(fresh=()):
     # SSR returns first 40/query; that covers the closest listings. ponytail:
     # one page per category — pagination beyond 40 needs their graphql, YAGNI now.
     for cat, base in BASES.items():
