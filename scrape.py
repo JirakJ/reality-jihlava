@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Multi-source scraper for flats/houses for sale in/around okres Jihlava.
 
-Sources (see sources/): sreality, bezrealitky, idnes, realingo. Each yields a
+Sources (see sources/): the portals sreality, bezrealitky, idnes, realingo and
+the agencies' own sites remax, citygroup, nonstop, homolka. Each yields a
 common listing dict; this orchestrator upserts into SQLite keyed by
 uid = "source:ext_id", records a daily price snapshot per listing, and marks a
 source's unseen listings inactive (sold/withdrawn).
 
 Runs several times a day: prices are refreshed on every run, while per-listing
-detail calls (sreality) happen once a day. A source that fails mid-crawl keeps
+detail calls (sreality, agency sites) happen once a day. A source that fails mid-crawl keeps
 its listings active — only a complete crawl may mark the unseen ones as gone.
 """
 import sqlite3
