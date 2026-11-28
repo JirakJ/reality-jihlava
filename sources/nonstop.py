@@ -3,9 +3,9 @@ site covers all of Vysočina, so rows are filtered to obce of okres Jihlava.
 Area/energy/terrace/parking come from the detail page (once a day).
 """
 import re
-from ._util import http, area_from_name, to_int_price, listing
+from ._util import http, to_int_price, listing
 from ._okres import in_okres, split_city
-from ._rk import enrich, first, text
+from ._rk import area_in, enrich, first, text
 
 ROOT = "https://www.nonstopreality.cz"
 BASES = {"byt": ROOT + "/nemovitosti/prodej/byty", "dum": ROOT + "/nemovitosti/prodej/domy"}
@@ -29,7 +29,7 @@ def _rows(cat, page):
         img = first(RE_IMG, card)
         yield listing(
             source="nonstop", ext_id=m.group(2), category=cat, name=name,
-            usable_area=area_from_name(name) if "m²" in name or "m2" in name else None,
+            usable_area=area_in(name),
             price_czk=to_int_price(price) if "Kč" in price else None,     # else 'REZERVOVÁNO'
             city=city, citypart=citypart, image=ROOT + img if img else None,
             url=ROOT + m.group(1),
@@ -37,9 +37,13 @@ def _rows(cat, page):
 
 
 def fetch(fresh=()):
+    cards = 0
     for cat, base in BASES.items():
         page = http(base)
-        if "card-link" not in page and "nemovitosti/prodej" not in page:
-            raise RuntimeError(f"nonstop: unexpected list page ({cat})")
+        cards += len(RE_CARD.findall(page))
         for row in _rows(cat, page):
             yield enrich(row, fresh)
+    # One category may be empty for a small agency, both at once means the markup
+    # changed — fail so scrape.py does not mark every listing as withdrawn.
+    if not cards:
+        raise RuntimeError("nonstop: no listing cards on the list pages")

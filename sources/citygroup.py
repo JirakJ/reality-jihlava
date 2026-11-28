@@ -2,6 +2,7 @@
 site itself; area/energy/terrace/parking come from the detail page (once a day).
 """
 import re, time
+from urllib.parse import urljoin
 from ._util import http, to_int_price, listing
 from ._okres import split_city
 from ._rk import PACE, enrich, first, text
@@ -33,7 +34,7 @@ def _rows(page):
         cat = _category(text(first(RE_CAT, block) or ""))
         if not head or not cat:
             continue
-        url, name = head.group(1), text(head.group(2))
+        url, name = urljoin(ROOT, head.group(1)), text(head.group(2))
         price = RE_PRICE.search(block)
         if price and "nemovitost" not in price.group(2):        # '(za měsíc)' = rental
             continue

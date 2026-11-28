@@ -6,7 +6,8 @@ PACE = 0.5      # seconds between requests to one agency site (small servers)
 
 RE_TAGS = re.compile(r"<[^>]+>")
 RE_NUM = re.compile(r"\d+(?:[.,]\d+)?")
-RE_YES = re.compile(r"ano\b|\d", re.I)
+RE_YES = re.compile(r"ano\b|[1-9]", re.I)
+RE_AREA = re.compile(r"(\d+(?:[.,]\d+)?)\s*m(?:²|2\b)")
 RE_ENERGY = re.compile(r"([A-G])\b")
 RE_OG_IMAGE = re.compile(r'<meta property="og:image" content="(https?://[^"]+)"')
 # label -> value markup used by the agencies' detail pages
@@ -32,6 +33,12 @@ def number(s):
     """'54,6 m²' -> 54, '1 250 m2' -> 1250, else None."""
     m = RE_NUM.search((s or "").replace(" ", ""))
     return int(float(m.group(0).replace(",", "."))) if m else None
+
+
+def area_in(name):
+    """'byt 2+1 (57,2 m²)' -> 57; None when the title carries no area."""
+    m = RE_AREA.search(name or "")
+    return int(float(m.group(1).replace(",", "."))) if m else None
 
 
 def pairs(page):
