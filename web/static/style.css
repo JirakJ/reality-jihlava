@@ -139,3 +139,10 @@ fieldset.energy label { flex-direction: row; align-items: center; gap: .25rem; f
 .modal-card a { color: var(--accent); font-size: .85rem; text-decoration: none; display: inline-block; margin-top: .8rem; }
 .empty { color: var(--muted); padding: 3rem; text-align: center; grid-column: 1/-1; }
 .sentinel { grid-column: 1/-1; height: 1px; }
+.delta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .5rem; font-size: .8rem; margin: -.1rem 0 .35rem; }
+.delta b { padding: .1rem .4rem; border-radius: 6px; font-size: .78rem; }
+.delta.down, .delta.down b { color: var(--accent); }
+.delta.down b { background: rgba(52,226,168,.12); }
+.delta.up, .delta.up b { color: var(--warn); }
+.delta.up b { background: rgba(255,180,84,.12); }
+.delta .was { color: var(--muted); flex-basis: 100%; font-size: .74rem; }

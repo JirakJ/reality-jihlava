@@ -38,8 +38,24 @@ function filters() {
     terrace: $("#f-terrace").checked,
     parking: $("#f-parking").checked,
     hasPrice: $("#f-price").checked,
+    discounted: $("#f-drop").checked,
     sort: $("#f-sort").value,
   };
+}
+
+const fmtDay = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("cs-CZ", { day: "numeric", month: "numeric", year: "numeric" });
+
+// "↓ 5,1 % · −300 000 Kč  původně 5 900 000 Kč (12. 9. 2026)" — the price move
+// since the listing was first seen; numbers only, nothing scraped is interpolated.
+function deltaHtml(c) {
+  if (!c) return "";
+  const down = c.diff < 0;
+  const pct = Math.abs(c.pct).toLocaleString("cs-CZ", { maximumFractionDigits: 1 });
+  return `<div class="delta ${down ? "down" : "up"}" title="poslední změna ${fmtDay(c.changed)}">
+      <b>${down ? "↓" : "↑"} ${pct} %</b>
+      <span>${down ? "−" : "+"}${fmt(Math.abs(c.diff))} Kč</span>
+      <span class="was">původně <s>${fmt(c.first)} Kč</s> (${fmtDay(c.since)})</span>
+    </div>`;
 }
 
 function card(l) {
@@ -49,6 +65,7 @@ function card(l) {
   const price = l.price_czk
     ? `<div class="price">${fmt(l.price_czk)} Kč${l.price_m2 ? `<span class="pm2">${fmt(l.price_m2)} Kč/m²</span>` : ""}</div>`
     : `<div class="price none">cena na vyžádání</div>`;
+  const delta = deltaHtml(L.priceChange(l));
   const img = safeImg(l.image);
   const thumb = img
     ? `<img loading="lazy" decoding="async" alt="" src="${esc(img)}">`
@@ -67,6 +84,7 @@ function card(l) {
       ${badge}</div>
     <div class="body">
       ${price}
+      ${delta}
       <div class="name">${esc(l.name)}</div>
       <div class="meta"><span>${l.usable_area || "?"} m²</span><span>${esc(l.category)}</span><span>${loc}</span></div>
       <div class="tags">
@@ -228,7 +246,9 @@ async function init() {
     `<div><b>${s.total}</b><span>nabídek</span></div>` +
     `<div><b>${s.byty}</b><span>bytů</span></div>` +
     `<div><b>${s.domy}</b><span>domů</span></div>` +
-    `<div><b>${s.ab}</b><span>třída A/B</span></div>`;
+    `<div><b>${s.ab}</b><span>třída A/B</span></div>` +
+    `<div><b>${s.down}</b><span>zlevněno</span></div>` +
+    `<div><b>${s.up}</b><span>zdraženo</span></div>`;
   const at = new Date(DATA.generated_at || NaN);
   if (!isNaN(at)) {
     $("#updated").textContent = "okres Jihlava · aktualizováno " +
