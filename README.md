@@ -2,7 +2,7 @@
 
 **Live dashboard: <https://jirakj.github.io/reality-jihlava/>** — refreshed every 6 hours.
 
-Scrapes Czech real-estate portals for flats & houses **for sale in/around okres
+Scrapes Czech real-estate portals and local agencies' sites for flats & houses **for sale in/around okres
 Jihlava**, tracks each unique property's **price development** over time, and
 surfaces the ones matching a brief: **energy class A/B, terrace, parking, ~95 m²**.
 
@@ -20,6 +20,20 @@ orchestrates them and keys everything by `uid = "source:ext_id"`.
 | **bezrealitky** | GraphQL, `regionOsmIds R441185` | full | ✓ open CDN |
 | **idnes** | HTML scrape, `okres-jihlava` | price/area/locality only | ✓ open CDN |
 | **realingo** | `__NEXT_DATA__` JSON, ~15 km radius | price/area/locality only | ✓ open CDN |
+
+Real-estate agencies' own sites (Vysočina) — offers often appear here before they
+reach the portals, and give one more price point for cross-portal matching:
+
+| Source | How | Data |
+| --- | --- | --- |
+| **remax** (RE/MAX) | HTML list, `…/vysocina/jihlava/` | price/area/energy from the list |
+| **citygroup** | HTML list (site's okres filter) + detail | full (area/energy/terrace/parking via detail) |
+| **nonstop** (1. Nonstop Reality) | HTML cards + detail | full via detail |
+| **homolka** (Reality Homolka) | HTML list + detail | full via detail |
+
+Agency sites that cover more than the okres are filtered against the list of its
+123 obce (`sources/_okres.py`). Detail pages are fetched once a day per listing
+(`sources/_rk.py`), with a pause between requests — these are small servers.
 
 Notes:
 - **sreality images**: the sdn CDN rejects raw URLs (401) and arbitrary resize

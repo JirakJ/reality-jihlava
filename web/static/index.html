@@ -6,8 +6,9 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
   <!-- GitHub Pages cannot send headers, so the CSP lives here. Image hosts are the
-       source portals' CDNs (sreality sdn needs the whitelisted fl preset). -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: https://*.sdn.cz https://api.bezrealitky.cz https://*.1gr.cz https://www.realingo.cz; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+       source portals' CDNs (sreality sdn needs the whitelisted fl preset) and the
+       agencies' own sites. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: https://*.sdn.cz https://api.bezrealitky.cz https://*.1gr.cz https://www.realingo.cz https://mlsf.remax-czech.cz https://www.citygroup.cz https://www.nonstopreality.cz https://reality-homolka.cz; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Reality Jihlava</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -45,6 +46,10 @@
       <label><input type="checkbox" value="bezrealitky" checked> bezrealitky</label>
       <label><input type="checkbox" value="idnes" checked> idnes</label>
       <label><input type="checkbox" value="realingo" checked> realingo</label>
+      <label><input type="checkbox" value="remax" checked> RE/MAX</label>
+      <label><input type="checkbox" value="citygroup" checked> Citygroup</label>
+      <label><input type="checkbox" value="nonstop" checked> Nonstop</label>
+      <label><input type="checkbox" value="homolka" checked> Homolka</label>
     </fieldset>
     <label>Plocha min
       <input id="f-amin" type="number" min="0" max="10000" value="0" step="5">

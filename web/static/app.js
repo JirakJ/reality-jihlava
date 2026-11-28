@@ -32,7 +32,7 @@ function filters() {
     category: $("#f-category").value,
     // all boxes ticked = no filter, so listings without an energy class still show
     energy: en.length < 7 ? en : [],
-    source: src.length < 4 ? src : [],
+    source: src.length < document.querySelectorAll("#f-source input").length ? src : [],
     areaMin: Number($("#f-amin").value) || 0,
     areaMax: Number($("#f-amax").value) || 10000,
     terrace: $("#f-terrace").checked,
