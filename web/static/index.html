@@ -3,8 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <!-- GitHub Pages cannot send headers, so the CSP lives here. Image hosts are the
+       source portals' CDNs (sreality sdn needs the whitelisted fl preset). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: https://*.sdn.cz https://api.bezrealitky.cz https://*.1gr.cz https://www.realingo.cz; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Reality Jihlava</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
 </head>
 <body>
@@ -12,7 +17,7 @@
     <div class="brand">
       <span class="dot"></span>
       <h1>Reality&nbsp;<em>Jihlava</em></h1>
-      <span class="sub">okres Jihlava · sreality</span>
+      <span class="sub" id="updated">okres Jihlava</span>
     </div>
     <div id="stats" class="stats"></div>
   </header>
@@ -73,11 +78,14 @@
       <button id="modal-close" class="close" aria-label="Zavřít">×</button>
       <h2 id="modal-title"></h2>
       <canvas id="chart" height="160"></canvas>
-      <a id="modal-link" href="#" target="_blank" rel="noopener noreferrer">Otevřít na sreality →</a>
+      <a id="modal-link" href="#" target="_blank" rel="noopener noreferrer">Otevřít inzerát →</a>
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="/static/app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
+          integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4"
+          crossorigin="anonymous"></script>
+  <script src="logic.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
